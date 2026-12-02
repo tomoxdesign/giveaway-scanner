@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Hry zdarma</title>
-  <meta name="description" content="Placené PC hry, které jsou právě zdarma – Steam, Epic Games, GOG, itch.io a další obchody na jednom místě.">
+  <meta name="description" content="Hry zdarma a slevy – Steam, Epic Games, GOG, PlayStation Store, itch.io a další obchody na jednom místě.">
 
   <!-- PWA -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -34,7 +34,10 @@
 
       <nav class="tabs tabs-top" aria-label="Sekce">
         <button class="tab" data-tab="now" type="button">
-          <svg class="ico"><use href="icons/sprite.svg#i-gift"/></svg><span>Zdarma teď</span><b class="count" data-count="now"></b>
+          <svg class="ico"><use href="icons/sprite.svg#i-gift"/></svg><span>Zdarma</span><b class="count" data-count="now"></b>
+        </button>
+        <button class="tab" data-tab="deals" type="button">
+          <svg class="ico"><use href="icons/sprite.svg#i-badge-percent"/></svg><span>Slevy</span><b class="count" data-count="deals"></b>
         </button>
         <button class="tab" data-tab="soon" type="button">
           <svg class="ico"><use href="icons/sprite.svg#i-calendar-clock"/></svg><span>Brzy zdarma</span><b class="count" data-count="soon"></b>
@@ -58,8 +61,8 @@
   <main id="main">
     <!-- ============================ SUMMARY ============================ -->
     <section class="summary" aria-label="Souhrn">
-      <div class="stat"><span class="stat-value" id="stat-count">–</span><span class="stat-label">nabídek</span></div>
-      <div class="stat"><span class="stat-value" id="stat-worth">–</span><span class="stat-label">celková hodnota</span></div>
+      <div class="stat"><span class="stat-value" id="stat-count">–</span><span class="stat-label" id="stat-count-label">nabídek</span></div>
+      <div class="stat"><span class="stat-value" id="stat-worth">–</span><span class="stat-label" id="stat-worth-label">celková hodnota</span></div>
       <div class="stat"><span class="stat-value" id="stat-stores">–</span><span class="stat-label">obchodů</span></div>
     </section>
 
@@ -67,11 +70,16 @@
     <section class="toolbar" aria-label="Hledání a filtry">
       <label class="search">
         <svg class="ico"><use href="icons/sprite.svg#i-search"/></svg>
-        <input id="search" type="search" placeholder="Hledat hru nebo obchod" autocomplete="off" enterkeyhint="search">
+        <input id="search" type="search" placeholder="Hledat hru…" autocomplete="off" enterkeyhint="search">
         <button id="search-clear" class="search-clear" type="button" aria-label="Vymazat" hidden>
           <svg class="ico"><use href="icons/sprite.svg#i-x"/></svg>
         </button>
       </label>
+      <div class="platform-switch" role="group" aria-label="Platforma">
+        <button type="button" data-platform="all">Vše</button>
+        <button type="button" data-platform="pc" aria-label="PC" title="PC"><svg class="ico"><use href="icons/sprite.svg#i-monitor"/></svg><span>PC</span></button>
+        <button type="button" data-platform="ps" aria-label="PlayStation" title="PlayStation"><svg class="ico"><use href="icons/sprite.svg#s-playstation"/></svg><span>PS</span></button>
+      </div>
       <button id="open-filters" class="btn btn-outline filter-btn" type="button">
         <svg class="ico"><use href="icons/sprite.svg#i-sliders-horizontal"/></svg>
         <span>Filtry</span><b class="badge" id="filter-badge" hidden></b>
@@ -82,18 +90,37 @@
       <div class="chips" id="store-chips" role="group" aria-label="Obchody"></div>
     </div>
 
+    <!-- rychlý filtr ceny (jen záložka Slevy) -->
+    <div class="chips-scroller" id="price-quick-wrap" hidden>
+      <div class="chips price-chips" id="price-quick" role="group" aria-label="Maximální cena">
+        <span class="chips-label">Cena</span>
+        <button type="button" class="chip" data-max="0">Jakákoli</button>
+        <button type="button" class="chip" data-max="100">do 100 Kč</button>
+        <button type="button" class="chip" data-max="250">do 250 Kč</button>
+        <button type="button" class="chip" data-max="500">do 500 Kč</button>
+        <button type="button" class="chip" data-max="1000">do 1 000 Kč</button>
+        <span class="chips-label">Sleva</span>
+        <button type="button" class="chip" data-disc="50">50 %+</button>
+        <button type="button" class="chip" data-disc="75">75 %+</button>
+        <button type="button" class="chip" data-disc="90">90 %+</button>
+      </div>
+    </div>
+
     <div id="banner" class="banner" hidden></div>
 
     <!-- ============================ LIST ============================ -->
     <section id="list" class="grid" aria-live="polite"></section>
+    <div id="more-wrap" class="more-wrap" hidden>
+      <button id="more" type="button" class="btn btn-outline">Zobrazit další</button>
+    </div>
 
     <footer class="footer">
       <div class="sources" id="sources"></div>
       <p>
-        Zdroje: Epic Games Store, Steam, GOG, itch.io,
+        Zdroje: Epic Games Store, Steam, GOG, PlayStation Store, itch.io,
         <a href="https://www.gamerpower.com/" target="_blank" rel="noopener">GamerPower</a> a
         <a href="https://www.cheapshark.com/" target="_blank" rel="noopener">CheapShark</a>.
-        Ceny jsou orientační. Podmínky vždy ověř v obchodě.
+        Přepočet na Kč podle kurzu ČNB <span id="rates"></span>, ceny jsou orientační. Podmínky vždy ověř v obchodě.
       </p>
     </footer>
   </main>
@@ -101,7 +128,10 @@
   <!-- ============================ BOTTOM NAV (mobil) ============================ -->
   <nav class="tabs tabs-bottom" aria-label="Sekce">
     <button class="tab" data-tab="now" type="button">
-      <svg class="ico"><use href="icons/sprite.svg#i-gift"/></svg><span>Zdarma teď</span><b class="count" data-count="now"></b>
+      <svg class="ico"><use href="icons/sprite.svg#i-gift"/></svg><span>Zdarma</span><b class="count" data-count="now"></b>
+    </button>
+    <button class="tab" data-tab="deals" type="button">
+      <svg class="ico"><use href="icons/sprite.svg#i-badge-percent"/></svg><span>Slevy</span><b class="count" data-count="deals"></b>
     </button>
     <button class="tab" data-tab="soon" type="button">
       <svg class="ico"><use href="icons/sprite.svg#i-calendar-clock"/></svg><span>Brzy</span><b class="count" data-count="soon"></b>
@@ -123,27 +153,55 @@
       </header>
 
       <fieldset class="field">
+        <legend>Platforma</legend>
+        <div class="segmented">
+          <label><input type="radio" name="platform" value="all"><span>Vše</span></label>
+          <label><input type="radio" name="platform" value="pc"><span>PC</span></label>
+          <label><input type="radio" name="platform" value="ps"><span>PlayStation</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
         <legend>Typ obsahu</legend>
-        <div class="segmented" data-filter="type">
+        <div class="segmented">
           <label><input type="radio" name="type" value="game"><span>Celé hry</span></label>
           <label><input type="radio" name="type" value="all"><span>Hry + DLC</span></label>
           <label><input type="radio" name="type" value="dlc"><span>Jen DLC</span></label>
         </div>
       </fieldset>
 
-      <fieldset class="field">
-        <legend>Minimální běžná cena</legend>
-        <div class="segmented" data-filter="minworth">
-          <label><input type="radio" name="minworth" value="0"><span>Vše</span></label>
-          <label><input type="radio" name="minworth" value="2"><span>2 $+</span></label>
-          <label><input type="radio" name="minworth" value="5"><span>5 $+</span></label>
-          <label><input type="radio" name="minworth" value="10"><span>10 $+</span></label>
+      <!-- jen pro slevy -->
+      <fieldset class="field" data-only="deals">
+        <legend>Maximální cena <output id="max-price-out" class="legend-value"></output></legend>
+        <input type="range" id="max-price" class="range" min="50" max="2550" step="50" aria-label="Maximální cena v Kč">
+        <div class="range-scale"><span>50 Kč</span><span>1 300 Kč</span><span>bez limitu</span></div>
+      </fieldset>
+
+      <fieldset class="field" data-only="deals">
+        <legend>Minimální sleva</legend>
+        <div class="segmented">
+          <label><input type="radio" name="minDiscount" value="0"><span>Vše</span></label>
+          <label><input type="radio" name="minDiscount" value="25"><span>25 %+</span></label>
+          <label><input type="radio" name="minDiscount" value="50"><span>50 %+</span></label>
+          <label><input type="radio" name="minDiscount" value="75"><span>75 %+</span></label>
+          <label><input type="radio" name="minDiscount" value="90"><span>90 %+</span></label>
         </div>
       </fieldset>
 
-      <fieldset class="field">
+      <!-- jen pro hry zdarma -->
+      <fieldset class="field" data-only="free">
+        <legend>Minimální běžná cena</legend>
+        <div class="segmented">
+          <label><input type="radio" name="minworth" value="0"><span>Vše</span></label>
+          <label><input type="radio" name="minworth" value="50"><span>50 Kč+</span></label>
+          <label><input type="radio" name="minworth" value="125"><span>125 Kč+</span></label>
+          <label><input type="radio" name="minworth" value="250"><span>250 Kč+</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field" data-only="free">
         <legend>Řazení</legend>
-        <div class="radio-list" data-filter="sort">
+        <div class="radio-list">
           <label><input type="radio" name="sort" value="worth"><span>Nejvyšší hodnota</span></label>
           <label><input type="radio" name="sort" value="end"><span>Brzy končí</span></label>
           <label><input type="radio" name="sort" value="title"><span>Podle názvu</span></label>
@@ -151,17 +209,28 @@
         </div>
       </fieldset>
 
+      <fieldset class="field" data-only="deals">
+        <legend>Řazení</legend>
+        <div class="radio-list">
+          <label><input type="radio" name="dealSort" value="popular"><span>Nejoblíbenější</span></label>
+          <label><input type="radio" name="dealSort" value="discount"><span>Největší sleva</span></label>
+          <label><input type="radio" name="dealSort" value="price_asc"><span>Nejlevnější</span></label>
+          <label><input type="radio" name="dealSort" value="price_desc"><span>Nejdražší</span></label>
+          <label><input type="radio" name="dealSort" value="saving"><span>Největší úspora v Kč</span></label>
+        </div>
+      </fieldset>
+
       <label class="switch-row">
         <span>
-          <strong>Skrýt vyzvednuté</strong>
-          <small>Hry označené jako „Mám“ se v přehledu nezobrazí</small>
+          <strong>Skrýt položky „Mám“</strong>
+          <small>Co už máš, se v přehledech nezobrazí</small>
         </span>
         <input type="checkbox" id="hide-claimed" class="switch">
       </label>
 
       <footer class="sheet-foot">
         <button type="button" id="reset-filters" class="btn btn-ghost">Obnovit výchozí</button>
-        <button value="close" class="btn btn-primary">Zobrazit výsledky</button>
+        <button value="close" class="btn btn-primary" id="apply-filters">Zobrazit výsledky</button>
       </footer>
     </form>
   </dialog>
@@ -200,8 +269,11 @@
         <h3 class="card-title"></h3>
         <div class="card-price">
           <span class="free-pill"></span>
+          <strong class="now"></strong>
           <s class="was"></s>
+          <span class="approx"></span>
         </div>
+        <div class="card-tags"></div>
         <div class="card-time"><svg class="ico"></svg><span></span></div>
         <p class="card-desc"></p>
         <div class="card-actions">

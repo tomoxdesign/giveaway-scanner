@@ -18,7 +18,7 @@ UI_ICONS = [
     "refresh-cw", "search", "sliders-horizontal", "clock", "external-link", "check",
     "gamepad-2", "calendar-clock", "gift", "x", "layers", "triangle-alert", "download",
     "store", "circle-check", "timer", "share", "square-plus", "arrow-down-up", "info",
-    "wifi-off", "sparkles", "bookmark-check", "eye-off",
+    "wifi-off", "sparkles", "bookmark-check", "eye-off", "badge-percent", "monitor", "crown",
 ]
 # klíč obchodu ve scanner.py -> slug v Simple Icons
 STORE_ICONS = {
@@ -30,6 +30,7 @@ STORE_ICONS = {
     "ea": "ea",
     "battlenet": "battledotnet",
     "humble": "humblebundle",
+    "playstation": "playstation",
 }
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "icons")

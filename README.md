@@ -1,18 +1,25 @@
 # 🎮 Games Giveaway Scanner
 
-Najde **placené PC hry, které jsou právě zdarma**, a zobrazí je na jedné stránce
-se štítkem obchodu (Steam, Epic Games, GOG, itch.io, IndieGala, Prime Gaming, Humble…).
+Najde **placené hry, které jsou právě zdarma**, a **aktuální slevy** (PC i PlayStation)
+a zobrazí je na jedné stránce se štítkem obchodu (Steam, Epic Games, GOG, PlayStation Store,
+itch.io, IndieGala, Humble, Ubisoft…). Slevy jdou filtrovat podle ceny v Kč a výše slevy.
 
 ## Zdroje dat
 
-| Zdroj | Co přináší |
-|---|---|
-| **Epic Games Store** (oficiální backend) | týdenní hry zdarma + **nadcházející** („Brzy zdarma“) |
-| **Steam** (vyhledávání ve slevách) | hry a DLC se slevou 100 % |
-| **GOG** (katalog) | hry se slevou 100 % |
-| **itch.io** (RSS výprodejů) | hry se slevou 100 % a nenulovou cenou |
-| **GamerPower** API | giveawaye klíčů, IndieGala, Stove, Prime Gaming, GOG giveaway… |
-| **CheapShark** API | agregátor ~30 obchodů (Humble, Fanatical, GMG, GamersGate…) |
+| Zdroj | Zdarma | Slevy |
+|---|---|---|
+| **Epic Games Store** (oficiální backend) | týdenní hry zdarma + **nadcházející** | – (slevy Epicu přes CheapShark) |
+| **Steam** (vyhledávání, ceny pro CZ) | hry a DLC se slevou 100 % | top 500 zlevněných her |
+| **GOG** (katalog, ceny pro CZ) | hry se slevou 100 % | top 300 trendujících slev |
+| **PlayStation Store** (GraphQL webu obchodu, CZ v Kč) | položky se slevou 100 % | top 1 000 nejprodávanějších slev (PS4/PS5, označení PS Plus) |
+| **itch.io** (RSS výprodejů) | hry se slevou 100 % | ostatní výprodeje |
+| **GamerPower** API | giveawaye klíčů (PC i PlayStation) | – |
+| **CheapShark** API | zdarma z ~30 obchodů | top slevy z Epicu, Humble, Fanatical, GMG, Ubisoftu… (u každé hry jen nejlevnější obchod) |
+| **ČNB** | – | aktuální kurzy pro přepočet cen na Kč |
+
+> PlayStation Store nemá oficiální veřejné API – používá se stejné rozhraní, jaké volá web
+> store.playstation.com. Kdyby ho Sony změnilo, zdroj se na stránce ukáže jako „nedostupné“
+> a ostatní zdroje poběží dál.
 
 Každý zdroj běží samostatně. Když jeden vypadne, ostatní fungují dál (stav zdrojů
 je vidět dole na stránce). Duplicity ze stejného obchodu se sloučí a u karty je
@@ -63,8 +70,11 @@ Všechny ikony jsou uložené v projektu (`docs/icons/`) – nic se nenačítá 
 Po změně souborů aplikace zvyš `VERSION` v `docs/sw.js`, aby se nainstalovaným aplikacím stáhla nová verze.
 
 ## Funkce stránky
-- štítky obchodů s barvami + filtr podle obchodu (lze kombinovat více)
-- filtr Hry / DLC, minimální hodnota, hledání, řazení (hodnota, brzy končí, název, obchod)
+- záložky **Zdarma / Slevy / Brzy zdarma / Mám**
+- štítky obchodů s logy + filtr podle obchodu (lze kombinovat více), přepínač **PC / PlayStation**
+- slevy: **maximální cena v Kč** (rychlé volby i posuvník), minimální sleva, řazení
+  (nejoblíbenější, největší sleva, nejlevnější, nejdražší, největší úspora)
+- zdarma: filtr Hry / DLC, minimální hodnota, řazení (hodnota, brzy končí, název, obchod)
 - odpočet do konce akce (žlutě, když zbývá méně než 48 h)
 - sekce **Brzy zdarma** (nadcházející hry na Epicu)
 - tlačítko ✓ = „už mám“ (uloží se v prohlížeči) + možnost vyzvednuté skrýt

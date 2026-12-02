@@ -1,11 +1,15 @@
 """
-Games Giveaway Scanner – sběr nabídek "placená hra zdarma" z více zdrojů.
+Games Giveaway Scanner – sběr her zdarma a slev z více obchodů.
+
+Výstup obsahuje dva druhy položek:
+  kind = "free"  – placená hra je dočasně zdarma (giveaway, sleva 100 %)
+  kind = "deal"  – hra je ve slevě (cena > 0)
 
 Používá jen standardní knihovnu Pythonu (žádné pip závislosti), takže běží
 v GitHub Actions i v zabaleném .exe.
 
-Použití z příkazové řádky:
-    python scanner.py                       # vypíše souhrn
+Použití:
+    python scanner.py                               # vypíše souhrn
     python scanner.py --out docs/data/giveaways.json
 """
 from __future__ import annotations
@@ -13,6 +17,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import sys
 import time
@@ -24,20 +29,26 @@ from email.utils import parsedate_to_datetime
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36 GiveawayScanner/2.0"
+    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36 GiveawayScanner/3.0"
 )
-TIMEOUT = 25
+TIMEOUT = 30
 COUNTRY = "CZ"
 
-# Přibližné kurzy jen pro řazení podle hodnoty (zobrazuje se původní cena).
-USD_RATES = {"USD": 1.0, "EUR": 1.08, "CZK": 0.043, "GBP": 1.27, "PLN": 0.25}
+# Kolik slev stáhnout z jednotlivých obchodů (seřazeno podle popularity).
+LIMIT_PS_DEALS = 1000
+LIMIT_STEAM_DEALS = 500
+LIMIT_GOG_DEALS = 300
+LIMIT_CHEAPSHARK_PAGES = 5  # × 60
 
-# Obchody: klíč -> zobrazovaný název. Barvy řeší frontend podle klíče.
+# Kurzy CZK za 1 jednotku – přepíšou se aktuálními kurzy ČNB.
+CZK_RATES = {"CZK": 1.0, "EUR": 24.4, "USD": 22.3, "GBP": 29.2, "PLN": 5.5}
+
 STORES = {
     "steam": "Steam",
     "epic": "Epic Games",
     "gog": "GOG",
     "itch": "itch.io",
+    "playstation": "PlayStation",
     "ubisoft": "Ubisoft",
     "ea": "EA App",
     "battlenet": "Battle.net",
@@ -49,46 +60,55 @@ STORES = {
     "other": "Jiný obchod",
 }
 
-# Pořadí důvěryhodnosti zdrojů při slučování duplicit (nižší = lepší).
-SOURCE_PRIORITY = {"Epic Games": 0, "Steam": 0, "GOG": 0, "itch.io": 0, "GamerPower": 1, "CheapShark": 2}
+# Důvěryhodnost zdrojů při slučování duplicit (nižší = lepší).
+SOURCE_PRIORITY = {"Epic Games": 0, "Steam": 0, "GOG": 0, "itch.io": 0, "PlayStation Store": 0,
+                   "GamerPower": 1, "CheapShark": 2}
 
 
-# --------------------------------------------------------------------------- utils
+# =========================================================================== utils
 
-def http_get(url: str, *, accept: str = "*/*", retries: int = 1) -> str:
+def http_get(url: str, *, accept: str = "*/*", headers: dict | None = None, retries: int = 1) -> str:
     last_exc: Exception | None = None
     for attempt in range(retries + 1):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept, **(headers or {})})
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-                return resp.read().decode("utf-8", "replace")
-        except Exception as exc:  # noqa: BLE001 – chceme zachytit vše a zkusit znovu
+                charset = resp.headers.get_content_charset() or "utf-8"
+                return resp.read().decode(charset, "replace")
+        except Exception as exc:  # noqa: BLE001
             last_exc = exc
             if attempt < retries:
                 time.sleep(1.5)
     raise last_exc  # type: ignore[misc]
 
 
-def http_json(url: str):
-    return json.loads(http_get(url, accept="application/json"))
+def http_json(url: str, headers: dict | None = None):
+    return json.loads(http_get(url, accept="application/json", headers=headers))
+
+
+def load_cnb_rates() -> str:
+    """Aktuální kurzy ČNB → CZK_RATES. Vrací datum kurzovního lístku."""
+    txt = http_get("https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/"
+                   "kurzy-devizoveho-trhu/denni_kurz.txt")
+    lines = txt.strip().splitlines()
+    for line in lines[2:]:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[3] in CZK_RATES:
+            CZK_RATES[parts[3]] = float(parts[4].replace(",", ".")) / float(parts[2])
+    return lines[0].split(" ")[0]
 
 
 def parse_money(raw) -> tuple[float, str | None]:
-    """'$3.99' -> (3.99, 'USD'), '59,99€' -> (59.99, 'EUR'), '420 Kč' -> (420, 'CZK')."""
+    """'$3.99' → (3.99,'USD'), '59,99€' → (59.99,'EUR'), '1 899,00 Kč' → (1899.0,'CZK')."""
     if raw is None:
         return 0.0, None
-    text = html.unescape(str(raw)).strip()
+    text = html.unescape(str(raw)).replace("\xa0", " ").strip()
     currency = None
-    if "$" in text or "USD" in text:
-        currency = "USD"
-    elif "€" in text or "EUR" in text:
-        currency = "EUR"
-    elif "Kč" in text or "CZK" in text:
-        currency = "CZK"
-    elif "£" in text or "GBP" in text:
-        currency = "GBP"
-    elif "zł" in text or "PLN" in text:
-        currency = "PLN"
+    for cur, marks in (("USD", ("$", "USD")), ("EUR", ("€", "EUR")), ("CZK", ("Kč", "CZK")),
+                       ("GBP", ("£", "GBP")), ("PLN", ("zł", "PLN"))):
+        if any(m in text for m in marks):
+            currency = cur
+            break
     m = re.search(r"\d[\d\s.,]*", text)
     if not m:
         return 0.0, currency
@@ -118,8 +138,8 @@ def format_money(amount: float, currency: str | None) -> str:
     return f"{amount:,.2f} {currency or ''}".strip()
 
 
-def to_usd(amount: float, currency: str | None) -> float:
-    return round(amount * USD_RATES.get(currency or "USD", 1.0), 2)
+def to_czk(amount: float, currency: str | None) -> float:
+    return round(amount * CZK_RATES.get(currency or "USD", CZK_RATES["USD"]), 1)
 
 
 def parse_date(raw) -> datetime | None:
@@ -155,13 +175,13 @@ def clean_text(raw, limit: int = 320) -> str:
 
 
 def detect_store(*hints: str) -> str:
-    """Rozpozná obchod z textových nápověd (platformy, URL, název)."""
     text = " ".join(h for h in hints if h).lower()
     rules = (
         ("epic", ("epic games", "epicgames", "epic-games")),
         ("steam", ("steam",)),
         ("gog", ("gog",)),
         ("itch", ("itch.io", "itchio")),
+        ("playstation", ("playstation", "ps4", "ps5")),
         ("ubisoft", ("ubisoft", "uplay")),
         ("ea", ("origin", "ea app", "ea.com")),
         ("battlenet", ("battle.net", "battlenet")),
@@ -177,50 +197,66 @@ def detect_store(*hints: str) -> str:
     return "other"
 
 
-JUNK_RE = re.compile(r"welcome gift|free \$\d|in-game currency|gift code", re.I)
+JUNK_RE = re.compile(r"welcome gift|free \$\d|in-game currency|gift code|primogems", re.I)
 ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
 
 
 def title_key(title: str) -> str:
     t = title.lower().replace("&", " and ")
+    t = re.sub(r"[™®©]", "", t)
     t = re.sub(r"\b(ii|iii|iv|v|vi|vii|viii|ix|x)\b", lambda m: ROMAN[m.group(1)], t)
     t = re.sub(r"\((?:steam|epic games?|gog|itch\.io|pc|drm-free|ubisoft|prime gaming)[^)]*\)", " ", t)
     t = re.sub(r"\b(key giveaway|giveaway|free|standard edition|game)\b", " ", t)
-    t = re.sub(r"[^a-z0-9]+", "", t)
-    return t
+    return re.sub(r"[^a-z0-9]+", "", t)
 
 
 def make_item(**kw) -> dict:
-    worth_amount = kw.pop("worth_amount", 0.0) or 0.0
-    worth_currency = kw.pop("worth_currency", None)
+    """Jednotný formát položky (zdarma i sleva)."""
+    regular = kw.pop("regular_amount", 0.0) or 0.0
+    price = kw.pop("price_amount", 0.0) or 0.0
+    currency = kw.pop("currency", None)
+    kind = kw.get("kind", "free")
+    regular_czk = to_czk(regular, currency)
+    price_czk = to_czk(price, currency) if kind == "deal" else 0.0
+    discount = kw.get("discount")
+    if discount is None:
+        discount = 100 if kind == "free" else (round(100 * (1 - price / regular)) if regular else 0)
     item = {
-        "title": kw["title"].strip(),
+        "kind": kind,
+        "title": html.unescape(kw["title"]).strip(),
         "store": kw.get("store", "other"),
+        "platform": kw.get("platform", "pc"),
         "type": kw.get("type", "game"),
         "status": kw.get("status", "active"),
-        "worth": kw.get("worth") or format_money(worth_amount, worth_currency),
-        "worth_usd": to_usd(worth_amount, worth_currency),
+        "regular": kw.get("regular") or format_money(regular, currency),
+        "regular_czk": regular_czk,
+        "price": "" if kind == "free" else (kw.get("price") or format_money(price, currency)),
+        "price_czk": price_czk,
+        "discount": int(discount),
         "image": kw.get("image") or "",
         "url": kw.get("url") or "",
-        "description": clean_text(kw.get("description")),
         "start": iso(kw.get("start")),
         "end": iso(kw.get("end")),
         "sources": [{"name": kw["source"], "url": kw.get("source_url") or kw.get("url") or ""}],
+        "rank": kw.get("rank", 9999),
     }
+    if kw.get("description"):
+        item["description"] = clean_text(kw["description"])
+    if kw.get("platforms"):
+        item["platforms"] = kw["platforms"]
+    if kw.get("plus"):
+        item["plus"] = True
     item["store_name"] = kw.get("store_name") or STORES.get(item["store"], STORES["other"])
     return item
 
 
-# --------------------------------------------------------------------------- zdroje
+# =========================================================================== zdroje
 
 def source_epic() -> list[dict]:
     """Oficiální backend Epic Games Store – aktuální i nadcházející hry zdarma."""
-    url = (
-        "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions"
-        f"?locale=en-US&country={COUNTRY}&allowCountries={COUNTRY}"
-    )
-    data = http_json(url)
-    elements = data["data"]["Catalog"]["searchStore"]["elements"]
+    url = ("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions"
+           f"?locale=en-US&country={COUNTRY}&allowCountries={COUNTRY}")
+    elements = http_json(url)["data"]["Catalog"]["searchStore"]["elements"]
     now = datetime.now(timezone.utc)
     items = []
     for el in elements:
@@ -228,7 +264,7 @@ def source_epic() -> list[dict]:
         price = (el.get("price") or {}).get("totalPrice") or {}
         original = (price.get("originalPrice") or 0) / 100
         if original <= 0:
-            continue  # free-to-play, ne placená hra
+            continue  # free-to-play
 
         def free_window(groups):
             for group in groups or []:
@@ -254,105 +290,155 @@ def source_epic() -> list[dict]:
                 slug = mapping["pageSlug"]
                 break
         if not slug:
-            for mapping in el.get("offerMappings") or []:
-                if mapping.get("pageSlug"):
-                    slug = mapping["pageSlug"]
-                    break
+            slug = next((m["pageSlug"] for m in el.get("offerMappings") or [] if m.get("pageSlug")), None)
         slug = slug or (el.get("productSlug") or "").replace("/home", "") or el.get("urlSlug")
         kind = "bundles" if el.get("offerType") == "BUNDLE" else "p"
         link = f"https://store.epicgames.com/en-US/{kind}/{slug}" if slug else "https://store.epicgames.com/free-games"
-
         images = {img.get("type"): img.get("url") for img in el.get("keyImages") or []}
-        image = next((images[k] for k in ("OfferImageWide", "DieselStoreFrontWide", "featuredMedia", "Thumbnail", "OfferImageTall") if images.get(k)), "")
-
+        image = next((images[k] for k in ("OfferImageWide", "DieselStoreFrontWide", "featuredMedia",
+                                          "Thumbnail", "OfferImageTall") if images.get(k)), "")
         items.append(make_item(
-            title=el.get("title") or "Neznámá hra",
-            store="epic",
-            type="dlc" if el.get("offerType") == "ADD_ON" else "game",
-            status=status,
-            worth_amount=original,
-            worth_currency=price.get("currencyCode"),
-            image=image,
-            url=link,
-            description=el.get("description"),
-            start=window[0],
-            end=window[1],
-            source="Epic Games",
+            kind="free", title=el.get("title") or "Neznámá hra", store="epic",
+            type="dlc" if el.get("offerType") == "ADD_ON" else "game", status=status,
+            regular_amount=original, currency=price.get("currencyCode"),
+            image=image, url=link, description=el.get("description"),
+            start=window[0], end=window[1], source="Epic Games",
         ))
     return items
 
 
-def _steam_search(category: str, kind: str) -> list[dict]:
-    params = {
-        "query": "", "start": 0, "count": 100, "maxprice": "free", "specials": 1,
-        "infinite": 1, "cc": COUNTRY.lower(), "l": "english", "category1": category,
-    }
-    data = http_json("https://store.steampowered.com/search/results/?" + urllib.parse.urlencode(params))
-    html_rows = data.get("results_html") or ""
-    items = []
-    for row in re.split(r'(?=<a\s+href="https://store\.steampowered\.com/)', html_rows):
-        discount = re.search(r'data-discount="(\d+)"', row)
-        if not discount or discount.group(1) != "100":
-            continue
-        href = re.search(r'<a\s+href="([^"?]+)', row)
-        title = re.search(r'<span class="title">(.*?)</span>', row, re.S)
-        if not href or not title:
-            continue
-        appid = re.search(r'data-ds-appid="(\d+)', row)
-        img = re.search(r'<img src="([^"]+)"', row)
-        orig = re.search(r'class="discount_original_price">([^<]+)<', row)
-        amount, currency = parse_money(orig.group(1) if orig else None)
-        image = (
-            f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appid.group(1)}/header.jpg"
-            if appid else (img.group(1) if img else "")
-        )
-        items.append(make_item(
-            title=html.unescape(title.group(1)),
-            store="steam",
-            type=kind,
-            worth_amount=amount,
-            worth_currency=currency or "EUR",
-            image=image,
-            url=href.group(1),
-            source="Steam",
-        ))
+def _steam_search(category: str, kind: str, *, free: bool, limit: int) -> list[dict]:
+    items, start = [], 0
+    while start < limit:
+        params = {"query": "", "start": start, "count": 100, "specials": 1, "infinite": 1,
+                  "cc": COUNTRY.lower(), "l": "english", "category1": category}
+        if free:
+            params["maxprice"] = "free"
+        data = http_json("https://store.steampowered.com/search/results/?" + urllib.parse.urlencode(params))
+        rows = re.split(r'(?=<a\s+href="https://store\.steampowered\.com/)', data.get("results_html") or "")[1:]
+        if not rows:
+            break
+        for row in rows:
+            disc = re.search(r'data-discount="(\d+)"', row)
+            pct = int(disc.group(1)) if disc else 0
+            if pct <= 0 or (pct == 100) != free:
+                continue
+            href = re.search(r'<a\s+href="([^"?]+)', row)
+            title = re.search(r'<span class="title">(.*?)</span>', row, re.S)
+            if not href or not title:
+                continue
+            appid = re.search(r'data-ds-appid="(\d+)', row)
+            img = re.search(r'<img src="([^"]+)"', row)
+            orig = re.search(r'discount_original_price">([^<]+)<', row)
+            final = re.search(r'data-price-final="(\d+)"', row)
+            regular, currency = parse_money(orig.group(1) if orig else None)
+            image = (f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appid.group(1)}/header.jpg"
+                     if appid else (img.group(1) if img else ""))
+            items.append(make_item(
+                kind="free" if free else "deal", title=title.group(1), store="steam", type=kind,
+                regular_amount=regular, price_amount=(int(final.group(1)) / 100 if final else 0),
+                currency=currency or "EUR", discount=pct,
+                image=image, url=href.group(1), source="Steam", rank=start + len(items),
+            ))
+        start += len(rows)
+        if data.get("total_count", 0) <= start:
+            break
     return items
 
 
 def source_steam() -> list[dict]:
-    """Steam vyhledávání: zlevněné položky s cenou 0 (= sleva 100 %)."""
-    return _steam_search("998", "game") + _steam_search("21", "dlc")
+    """Steam: hry/DLC se slevou 100 % + nejoblíbenější slevy."""
+    return (_steam_search("998", "game", free=True, limit=100)
+            + _steam_search("21", "dlc", free=True, limit=100)
+            + _steam_search("998", "game", free=False, limit=LIMIT_STEAM_DEALS))
 
 
 def source_gog() -> list[dict]:
-    """GOG katalog: zlevněné hry s konečnou cenou 0."""
-    params = {
-        "limit": 48, "discounted": "eq:true", "productType": "in:game,pack,dlc",
-        "order": "asc:price", "countryCode": COUNTRY, "locale": "en-US", "currencyCode": "EUR",
-    }
-    data = http_json("https://catalog.gog.com/v1/catalog?" + urllib.parse.urlencode(params, safe=":,"))
+    """GOG katalog: zlevněné hry (cena 0 → zdarma, jinak sleva)."""
     items = []
-    for p in data.get("products") or []:
-        price = p.get("price") or {}
-        final = float((price.get("finalMoney") or {}).get("amount") or 1)
-        base = float((price.get("baseMoney") or {}).get("amount") or 0)
-        if final > 0 or base <= 0:
-            continue
-        items.append(make_item(
-            title=p.get("title") or "Neznámá hra",
-            store="gog",
-            type="dlc" if p.get("productType") == "dlc" else "game",
-            worth_amount=base,
-            worth_currency=(price.get("baseMoney") or {}).get("currency") or "EUR",
-            image=p.get("coverHorizontal") or p.get("coverVertical") or "",
-            url=p.get("storeLink") or f"https://www.gog.com/en/game/{p.get('slug')}",
-            source="GOG",
-        ))
+    for page in range(1, LIMIT_GOG_DEALS // 100 + 1):
+        params = {"limit": 100, "page": page, "discounted": "eq:true", "productType": "in:game,pack,dlc",
+                  "order": "desc:trending", "countryCode": COUNTRY, "locale": "en-US", "currencyCode": "EUR"}
+        data = http_json("https://catalog.gog.com/v1/catalog?" + urllib.parse.urlencode(params, safe=":,"))
+        for p in data.get("products") or []:
+            price = p.get("price") or {}
+            final = float((price.get("finalMoney") or {}).get("amount") or 0)
+            base = float((price.get("baseMoney") or {}).get("amount") or 0)
+            if base <= 0 or final >= base:
+                continue
+            items.append(make_item(
+                kind="free" if final == 0 else "deal",
+                title=p.get("title") or "Neznámá hra", store="gog",
+                type="dlc" if p.get("productType") == "dlc" else "game",
+                regular_amount=base, price_amount=final,
+                currency=(price.get("baseMoney") or {}).get("currency") or "EUR",
+                image=p.get("coverHorizontal") or p.get("coverVertical") or "",
+                url=p.get("storeLink") or f"https://www.gog.com/en/game/{p.get('slug')}",
+                source="GOG", rank=len(items),
+            ))
+        if page >= (data.get("pages") or 1):
+            break
+    return items
+
+
+PS_GRAPHQL = "https://web.np.playstation.com/api/graphql/v1/op"
+PS_GRID_HASH = "257713466fc3264850aa473409a29088e3a4115e6e69e9fb3e061c8dd5b9f5c6"
+PS_DEALS_CATEGORY = "3f772501-f6f8-49b7-abac-874a88ca4897"   # „All Deals“
+PS_LOCALE = "en-CZ"                                           # český obchod, ceny v Kč
+PS_DLC_CLASSES = {"ADD_ON_PACK", "ADD_ON", "SEASON_PASS", "LEVEL", "VEHICLE", "CHARACTER", "COSTUME",
+                  "VIRTUAL_CURRENCY", "THEME", "AVATAR", "SOUNDTRACK", "MAP", "ITEM", "CONSUMABLE"}
+
+
+def source_playstation() -> list[dict]:
+    """PlayStation Store (GraphQL webu obchodu) – nejprodávanější zlevněné položky."""
+    items, offset, page_size = [], 0, 250
+    while offset < LIMIT_PS_DEALS:
+        variables = {"id": PS_DEALS_CATEGORY, "pageArgs": {"size": page_size, "offset": offset},
+                     "sortBy": {"name": "sales30", "isAscending": False}, "filterBy": [], "facetOptions": []}
+        url = PS_GRAPHQL + "?" + urllib.parse.urlencode({
+            "operationName": "categoryGridRetrieve",
+            "variables": json.dumps(variables),
+            "extensions": json.dumps({"persistedQuery": {"version": 1, "sha256Hash": PS_GRID_HASH}}),
+        })
+        grid = http_json(url, headers={"x-psn-store-locale-override": PS_LOCALE,
+                                       "content-type": "application/json"})["data"]["categoryGridRetrieve"]
+        products = grid.get("products") or []
+        for idx, p in enumerate(products):
+            price = p.get("price") or {}
+            regular, currency = parse_money(price.get("basePrice"))
+            final, _ = parse_money(price.get("discountedPrice"))
+            if price.get("isFree") and regular > 0:
+                final = 0.0
+            if regular <= 0 or final >= regular:
+                continue  # bez skutečné slevy (např. sleva jen jako nabídka PS Plus)
+            media = {}
+            for m in (p.get("media") or []) + ((p.get("personalizedMeta") or {}).get("media") or []):
+                if m.get("type") == "IMAGE":
+                    media.setdefault(m.get("role"), m.get("url"))
+            image = next((media[r] for r in ("SIXTEEN_BY_NINE_BANNER", "BACKGROUND", "GAMEHUB_COVER_ART", "MASTER")
+                          if media.get(r)), "")
+            if image:
+                image += "?w=480"
+            pid = p.get("id") or ""
+            platforms = [x for x in p.get("platforms") or [] if x.startswith("PS")]
+            items.append(make_item(
+                kind="free" if final == 0 else "deal",
+                title=p.get("name") or "Neznámá hra", store="playstation", platform="ps",
+                platforms=platforms,
+                type="dlc" if p.get("storeDisplayClassification") in PS_DLC_CLASSES else "game",
+                regular_amount=regular, price_amount=final, currency=currency or "CZK",
+                plus=bool(price.get("isExclusive") or price.get("isTiedToSubscription")),
+                image=image, url=f"https://store.playstation.com/cs-cz/product/{pid}",
+                source="PlayStation Store", rank=offset + idx,
+            ))
+        offset += len(products)
+        if not products or (grid.get("pageInfo") or {}).get("isLast"):
+            break
     return items
 
 
 def source_itch(max_pages: int = 10) -> list[dict]:
-    """itch.io RSS 'on sale' – položky se slevou 100 % a nenulovou plnou cenou."""
+    """itch.io RSS 'on sale' – sleva 100 % (zdarma) i ostatní slevy."""
     items = []
     for page in range(1, max_pages + 1):
         xml = http_get(f"https://itch.io/games/on-sale.xml?page={page}", accept="application/rss+xml")
@@ -363,109 +449,124 @@ def source_itch(max_pages: int = 10) -> list[dict]:
             def tag(name):
                 m = re.search(rf"<{name}>(.*?)</{name}>", row, re.S)
                 return html.unescape(m.group(1).strip()) if m else ""
-            if tag("discountpercent") != "100":
-                continue
-            amount, currency = parse_money(tag("fullPrice"))
-            if amount <= 0:
+            pct = int(tag("discountpercent") or 0)
+            regular, currency = parse_money(tag("fullPrice"))
+            price, _ = parse_money(tag("price"))
+            if pct <= 0 or regular <= 0:
                 continue
             desc = tag("description").replace("<![CDATA[", "").replace("]]>", "")
             items.append(make_item(
-                title=tag("plainTitle") or tag("title"),
-                store="itch",
-                worth_amount=amount,
-                worth_currency=currency or tag("currency") or "USD",
-                image=tag("imageurl"),
-                url=tag("link"),
-                description=desc,
-                end=parse_date(tag("saleends")),
-                source="itch.io",
+                kind="free" if pct == 100 else "deal",
+                title=tag("plainTitle") or tag("title"), store="itch",
+                regular_amount=regular, price_amount=0.0 if pct == 100 else price,
+                currency=currency or tag("currency") or "USD", discount=pct,
+                image=tag("imageurl"), url=tag("link"), description=desc if pct == 100 else None,
+                end=parse_date(tag("saleends")), source="itch.io", rank=len(items),
             ))
     return items
 
 
 def source_gamerpower() -> list[dict]:
-    """GamerPower API – giveawaye klíčů, Prime Gaming, GOG/Epic/Steam akce apod."""
-    data = http_json("https://www.gamerpower.com/api/giveaways?platform=pc&sort-by=date")
-    if isinstance(data, dict):  # API vrací dict s chybou, když nic nenajde
-        return []
-    items = []
+    """GamerPower API – giveawaye klíčů (PC i PlayStation)."""
+    seen, items = set(), []
     now = datetime.now(timezone.utc)
-    for g in data:
-        kind = str(g.get("type", "")).lower()
-        if kind not in ("game", "dlc"):
-            continue  # beta / early access přeskočíme
-        amount, currency = parse_money(g.get("worth"))
-        if amount <= 0:
-            continue  # bez uvedené hodnoty bývá free-to-play
-        end = parse_date(g.get("end_date"))
-        if end and end < now:
+    for platform_filter in ("pc", "ps4", "ps5"):
+        data = http_json(f"https://www.gamerpower.com/api/giveaways?platform={platform_filter}&sort-by=date")
+        if isinstance(data, dict):
             continue
-        platforms = str(g.get("platforms") or "")
-        raw_title = g.get("title") or ""
-        if JUNK_RE.search(raw_title):
-            continue  # herní měna / dárkové balíčky v F2P hrách
-        title = re.sub(r"\s*(Steam\s+)?(Key\s+)?(Giveaway|Keys)\s*$", "", raw_title, flags=re.I).strip()
-        paren = re.search(r"\(([^)]+)\)\s*$", title)
-        store_hint = paren.group(1) if paren else ""
-        if paren:
-            title = title[: paren.start()].strip()
-        title = re.sub(r"\s+Steam$", "", title).strip()
-        store = detect_store(store_hint, platforms, raw_title)
-        store_name = None
-        if store == "other":
-            store_name = store_hint or ("DRM-free" if "drm-free" in platforms.lower() else None)
-        items.append(make_item(
-            title=title,
-            store=store,
-            store_name=store_name,
-            type=kind,
-            worth=g.get("worth"),
-            worth_amount=amount,
-            worth_currency=currency or "USD",
-            image=g.get("image") or g.get("thumbnail"),
-            url=g.get("open_giveaway_url") or g.get("gamerpower_url"),
-            source_url=g.get("gamerpower_url"),
-            description=g.get("description"),
-            start=parse_date(g.get("published_date")),
-            end=end,
-            source="GamerPower",
-        ))
+        for g in data:
+            if g.get("id") in seen:
+                continue
+            seen.add(g.get("id"))
+            kind = str(g.get("type", "")).lower()
+            if kind not in ("game", "dlc"):
+                continue
+            regular, currency = parse_money(g.get("worth"))
+            if regular <= 0:
+                continue  # bez hodnoty = obvykle free-to-play
+            raw_title = g.get("title") or ""
+            if JUNK_RE.search(raw_title):
+                continue
+            end = parse_date(g.get("end_date"))
+            if end and end < now:
+                continue
+            platforms = str(g.get("platforms") or "")
+            is_pc = "pc" in platforms.lower()
+            title = re.sub(r"\s*(Steam\s+)?(Key\s+)?(Giveaway|Keys)\s*$", "", raw_title, flags=re.I).strip()
+            paren = re.search(r"\(([^)]+)\)\s*$", title)
+            store_hint = paren.group(1) if paren else ""
+            if paren:
+                title = title[: paren.start()].strip()
+            title = re.sub(r"\s+Steam$", "", title).strip()
+            store = detect_store(store_hint, platforms if is_pc else "playstation", raw_title)
+            store_name = None
+            if store == "other":
+                store_name = store_hint or ("DRM-free" if "drm-free" in platforms.lower() else None)
+            items.append(make_item(
+                kind="free", title=title, store=store, store_name=store_name,
+                platform="pc" if is_pc else "ps",
+                platforms=[p.strip() for p in platforms.split(",") if p.strip().startswith(("PS", "Playstation"))] or None,
+                type=kind, regular=g.get("worth"), regular_amount=regular, currency=currency or "USD",
+                image=g.get("image") or g.get("thumbnail"),
+                url=g.get("open_giveaway_url") or g.get("gamerpower_url"), source_url=g.get("gamerpower_url"),
+                description=g.get("description"), start=parse_date(g.get("published_date")), end=end,
+                source="GamerPower",
+            ))
     return items
 
 
 def source_cheapshark() -> list[dict]:
-    """CheapShark – agregátor ~30 obchodů (Humble, Fanatical, GMG, …), cena 0."""
-    stores = {s["storeID"]: s["storeName"] for s in http_json("https://www.cheapshark.com/api/1.0/stores")}
+    """CheapShark – ~30 PC obchodů (Epic, Humble, Fanatical, GMG…): zdarma + top slevy."""
+    stores = {s["storeID"]: s["storeName"] for s in http_json("https://www.cheapshark.com/api/1.0/stores")
+              if s.get("isActive")}
+    # Steam a GOG bereme přímo z jejich obchodů (CZ ceny), tady je vynecháme.
+    other_ids = ",".join(sid for sid, name in stores.items() if name not in ("Steam", "GOG"))
     items = []
-    for page in range(0, 3):
+
+    def add(deal, kind, rank):
+        try:
+            sale, normal = float(deal.get("salePrice") or 0), float(deal.get("normalPrice") or 0)
+        except ValueError:
+            return
+        if normal <= 0 or sale >= normal or (kind == "free") != (sale == 0):
+            return
+        store_name = stores.get(deal.get("storeID"), "Jiný obchod")
+        store = detect_store(store_name)
+        appid = deal.get("steamAppID")
+        image = (f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appid}/header.jpg"
+                 if appid else deal.get("thumb") or "")
+        items.append(make_item(
+            kind=kind, title=deal.get("title") or "Neznámá hra", store=store,
+            store_name=None if store != "other" else store_name,
+            regular_amount=normal, price_amount=sale, currency="USD",
+            discount=round(float(deal.get("savings") or 0)),
+            image=image, url="https://www.cheapshark.com/redirect?dealID=" + str(deal.get("dealID")),
+            source="CheapShark", rank=rank,
+        ))
+
+    for page in range(3):
         deals = http_json(f"https://www.cheapshark.com/api/1.0/deals?upperPrice=0&pageSize=60&pageNumber={page}")
         for d in deals:
-            try:
-                sale, normal = float(d.get("salePrice") or 1), float(d.get("normalPrice") or 0)
-            except ValueError:
-                continue
-            if sale > 0 or normal <= 0:
-                continue
-            store_name = stores.get(d.get("storeID"), "Jiný obchod")
-            store = detect_store(store_name)
-            appid = d.get("steamAppID")
-            image = (
-                f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appid}/header.jpg"
-                if appid else d.get("thumb") or ""
-            )
-            deal_url = "https://www.cheapshark.com/redirect?dealID=" + str(d.get("dealID"))
-            items.append(make_item(
-                title=d.get("title") or "Neznámá hra",
-                store=store,
-                store_name=None if store != "other" else store_name,
-                worth_amount=normal,
-                worth_currency="USD",
-                image=image,
-                url=deal_url,
-                source="CheapShark",
-            ))
+            add(d, "free", 0)
         if len(deals) < 60:
             break
+    # Stejná hra bývá v mnoha obchodech – necháme jen nejlevnější nabídku (podle gameID).
+    best: dict[str, tuple[int, dict]] = {}
+    rank = 0
+    for page in range(LIMIT_CHEAPSHARK_PAGES):
+        deals = http_json("https://www.cheapshark.com/api/1.0/deals?" + urllib.parse.urlencode(
+            {"storeID": other_ids, "onSale": 1, "sortBy": "Deal Rating", "pageSize": 60, "pageNumber": page}))
+        for d in deals:
+            gid = d.get("gameID") or d.get("dealID")
+            if gid not in best:
+                best[gid] = (rank, d)
+                rank += 1
+            elif float(d.get("salePrice") or 0) < float(best[gid][1].get("salePrice") or 0):
+                best[gid] = (best[gid][0], d)
+        if len(deals) < 60:
+            break
+    for r, d in best.values():
+        add(d, "deal", r * 2)  # agregátor řadíme za přímé obchody se stejnou popularitou
     return items
 
 
@@ -473,35 +574,36 @@ SOURCES = {
     "Epic Games": source_epic,
     "Steam": source_steam,
     "GOG": source_gog,
+    "PlayStation Store": source_playstation,
     "itch.io": source_itch,
     "GamerPower": source_gamerpower,
     "CheapShark": source_cheapshark,
 }
 
 
-# --------------------------------------------------------------------------- sloučení
+# =========================================================================== sloučení
 
 def merge(items: list[dict]) -> list[dict]:
-    """Sloučí duplicity (stejná hra ve stejném obchodě z více zdrojů)."""
+    """Sloučí duplicity (stejná hra ve stejném obchodě, stejný druh nabídky)."""
     items = sorted(items, key=lambda i: SOURCE_PRIORITY.get(i["sources"][0]["name"], 5))
     merged: dict[str, dict] = {}
     for item in items:
-        key = f'{item["store"]}|{title_key(item["title"]) or item["url"]}'
+        key = f'{item["kind"]}|{item["store"]}|{item["platform"]}|{title_key(item["title"]) or item["url"]}'
         if key not in merged:
             merged[key] = item
             continue
         base = merged[key]
         known = {s["name"] for s in base["sources"]}
         base["sources"] += [s for s in item["sources"] if s["name"] not in known]
-        for field in ("image", "description", "end", "start", "worth"):
+        for field in ("image", "description", "end", "start", "regular", "platforms"):
             if not base.get(field) and item.get(field):
                 base[field] = item[field]
-        if not base["worth_usd"] and item["worth_usd"]:
-            base["worth_usd"] = item["worth_usd"]
+        if not base["regular_czk"] and item["regular_czk"]:
+            base["regular_czk"] = item["regular_czk"]
         if base["store"] == "other" and item["store"] != "other":
             base["store"], base["store_name"] = item["store"], item["store_name"]
     result = list(merged.values())
-    result.sort(key=lambda i: (i["status"] != "active", -i["worth_usd"], i["end"] or "9999"))
+    result.sort(key=lambda i: (i["kind"] != "free", i["status"] != "active", -i["regular_czk"]))
     for idx, item in enumerate(result):
         item["id"] = idx + 1
     return result
@@ -510,45 +612,56 @@ def merge(items: list[dict]) -> list[dict]:
 def scan(log=print) -> dict:
     started = time.time()
     status, collected = [], []
+    try:
+        rates_date = load_cnb_rates()
+        log(f"  [OK]    Kurzy ČNB ({rates_date}): EUR {CZK_RATES['EUR']:.2f}, USD {CZK_RATES['USD']:.2f}")
+    except Exception as exc:  # noqa: BLE001
+        rates_date = None
+        log(f"  [CHYBA] Kurzy ČNB – použiji záložní ({exc})")
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
         futures = {name: pool.submit(fn) for name, fn in SOURCES.items()}
         for name, fut in futures.items():
             try:
                 found = fut.result()
                 collected += found
-                status.append({"name": name, "ok": True, "count": len(found)})
-                log(f"  [OK]    {name:<11} {len(found):>3} nabídek")
+                free = sum(1 for i in found if i["kind"] == "free")
+                status.append({"name": name, "ok": True, "count": len(found), "free": free,
+                               "deals": len(found) - free})
+                log(f"  [OK]    {name:<18} zdarma {free:>3} · slevy {len(found) - free:>4}")
             except Exception as exc:  # noqa: BLE001
                 status.append({"name": name, "ok": False, "count": 0, "error": str(exc)[:200]})
-                log(f"  [CHYBA] {name:<11} {exc}")
+                log(f"  [CHYBA] {name:<18} {exc}")
     items = merge(collected)
-    log(f"  Celkem {len(items)} unikátních nabídek za {time.time() - started:.1f} s")
+    free = sum(1 for i in items if i["kind"] == "free")
+    log(f"  Celkem {free} zdarma + {len(items) - free} slev za {time.time() - started:.1f} s")
     return {
         "generated_at": iso(datetime.now(timezone.utc)),
         "country": COUNTRY,
+        "currency": "CZK",
+        "rates": {k: round(v, 3) for k, v in CZK_RATES.items()},
+        "rates_date": rates_date,
         "sources": status,
         "items": items,
     }
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Najde placené hry, které jsou právě zdarma.")
+    parser = argparse.ArgumentParser(description="Najde hry zdarma a slevy.")
     parser.add_argument("--out", help="cesta k výstupnímu JSON souboru")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print("Skenuji zdroje…")
     result = scan()
     if args.out:
-        import os
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump(result, fh, ensure_ascii=False, indent=1)
-        print(f"Uloženo do {args.out}")
+            json.dump(result, fh, ensure_ascii=False, separators=(",", ":"))
+        print(f"Uloženo do {args.out} ({os.path.getsize(args.out) // 1024} KB)")
     else:
         for it in result["items"]:
-            print(f'  {it["status"]:<8} {it["store_name"]:<14} {it["worth"]:>10}  {it["title"]}')
-    # Chyba jen pokud selhaly všechny zdroje.
+            if it["kind"] == "free":
+                print(f'  {it["status"]:<8} {it["store_name"]:<14} {it["regular"]:>10}  {it["title"]}')
     return 0 if any(s["ok"] for s in result["sources"]) else 1
 
 
