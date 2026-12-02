@@ -38,7 +38,7 @@ COUNTRY = "CZ"
 LIMIT_PS_DEALS = 1000
 LIMIT_STEAM_DEALS = 500
 LIMIT_GOG_DEALS = 300
-LIMIT_CHEAPSHARK_PAGES = 5  # × 60
+LIMIT_CHEAPSHARK_PAGES = 8  # × 60 (Steam/GOG se odfiltrují)
 
 # Kurzy CZK za 1 jednotku – přepíšou se aktuálními kurzy ČNB.
 CZK_RATES = {"CZK": 1.0, "EUR": 24.4, "USD": 22.3, "GBP": 29.2, "PLN": 5.5}
@@ -516,11 +516,26 @@ def source_gamerpower() -> list[dict]:
 
 
 def source_cheapshark() -> list[dict]:
-    """CheapShark – ~30 PC obchodů (Epic, Humble, Fanatical, GMG…): zdarma + top slevy."""
-    stores = {s["storeID"]: s["storeName"] for s in http_json("https://www.cheapshark.com/api/1.0/stores")
-              if s.get("isActive")}
-    # Steam a GOG bereme přímo z jejich obchodů (CZ ceny), tady je vynecháme.
-    other_ids = ",".join(sid for sid, name in stores.items() if name not in ("Steam", "GOG"))
+    """CheapShark – ~30 PC obchodů (Epic, Humble, Fanatical, GMG…): zdarma + top slevy.
+
+    Každá část je samostatná: když jeden dotaz selže (CheapShark občas vrací 400/429
+    při rychlých dotazech), ostatní části doběhnou. Chyba se hlásí, jen když nevyjde nic.
+    """
+    api = "https://www.cheapshark.com/api/1.0/"
+    errors: list[str] = []
+
+    def get(path: str):
+        for attempt in range(3):
+            try:
+                return http_json(api + path, headers={"Accept": "application/json"})
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                time.sleep(2 + attempt * 3)
+        errors.append(f"{path.split('?')[0]}: {last}")
+        return None
+
+    stores = {s["storeID"]: s["storeName"] for s in (get("stores") or []) if s.get("isActive")}
+    skip_names = ("Steam", "GOG")  # ty bereme přímo z jejich obchodů (CZ ceny)
     items = []
 
     def add(deal, kind, rank):
@@ -544,19 +559,27 @@ def source_cheapshark() -> list[dict]:
             source="CheapShark", rank=rank,
         ))
 
+    # zdarma
     for page in range(3):
-        deals = http_json(f"https://www.cheapshark.com/api/1.0/deals?upperPrice=0&pageSize=60&pageNumber={page}")
-        for d in deals:
+        deals = get(f"deals?upperPrice=0&pageSize=60&pageNumber={page}")
+        for d in deals or []:
             add(d, "free", 0)
-        if len(deals) < 60:
+        if not deals or len(deals) < 60:
             break
-    # Stejná hra bývá v mnoha obchodech – necháme jen nejlevnější nabídku (podle gameID).
+        time.sleep(1)
+
+    # slevy – stejná hra bývá v mnoha obchodech, necháme jen nejlevnější nabídku (podle gameID)
     best: dict[str, tuple[int, dict]] = {}
     rank = 0
     for page in range(LIMIT_CHEAPSHARK_PAGES):
-        deals = http_json("https://www.cheapshark.com/api/1.0/deals?" + urllib.parse.urlencode(
-            {"storeID": other_ids, "onSale": 1, "sortBy": "Deal Rating", "pageSize": 60, "pageNumber": page}))
+        time.sleep(1)
+        deals = get("deals?" + urllib.parse.urlencode(
+            {"onSale": 1, "sortBy": "Deal Rating", "pageSize": 60, "pageNumber": page}))
+        if not deals:
+            break
         for d in deals:
+            if stores.get(d.get("storeID")) in skip_names:
+                continue
             gid = d.get("gameID") or d.get("dealID")
             if gid not in best:
                 best[gid] = (rank, d)
@@ -567,6 +590,9 @@ def source_cheapshark() -> list[dict]:
             break
     for r, d in best.values():
         add(d, "deal", r * 2)  # agregátor řadíme za přímé obchody se stejnou popularitou
+
+    if not items and errors:
+        raise RuntimeError("; ".join(errors)[:200])
     return items
 
 
