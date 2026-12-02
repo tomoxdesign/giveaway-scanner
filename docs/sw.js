@@ -1,6 +1,9 @@
 /* Service worker – offline režim a rychlé načítání.
- * Při změně souborů aplikace zvyš VERSION, aby si klienti stáhli novou verzi. */
-const VERSION = 'v3.4.0';
+ *
+ * Stránka, manifest, skripty a styly: vždy nejdřív ze sítě (aby se nová verze projevila
+ * hned), z cache jen offline. Ikony a písma: z cache, na pozadí aktualizovat.
+ * Při změně souborů aplikace zvyš VERSION. */
+const VERSION = 'v3.4.1';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data';
 const IMAGES = 'images';
@@ -14,14 +17,32 @@ const SHELL_FILES = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' = obejít HTTP cache prohlížeče, ať se uloží opravdu nové soubory
+  event.waitUntil(
+    caches.open(SHELL)
+      .then((c) => c.addAll(SHELL_FILES.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keep = new Set([SHELL, DATA, IMAGES]);
-    for (const key of await caches.keys()) if (!keep.has(key)) await caches.delete(key);
+    let upgraded = false;
+    for (const key of await caches.keys()) {
+      if (!keep.has(key)) {
+        upgraded = upgraded || key.startsWith('shell-');
+        await caches.delete(key);
+      }
+    }
     await self.clients.claim();
+    // Aktualizace ze starší verze: otevřená okna znovu načteme, ať se hned ukáže
+    // nový vzhled, název i manifest (i u verzí, které si to neumí obnovit samy).
+    if (upgraded) {
+      for (const client of await self.clients.matchAll({ type: 'window' })) {
+        client.navigate(client.url).catch(() => {});
+      }
+    }
   })());
 });
 
@@ -30,35 +51,46 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Data: vždy zkus síť, offline vrať poslední uloženou verzi.
-  if (url.origin === location.origin && url.pathname.endsWith('/data/giveaways.json')) {
+  if (url.origin !== location.origin) {
+    // Obrázky her z CDN obchodů: cache-first.
+    if (req.destination === 'image') event.respondWith(cacheFirstImage(req));
+    return;
+  }
+
+  // Data: síť, offline poslední uložená verze.
+  if (url.pathname.endsWith('/data/giveaways.json')) {
     event.respondWith(networkFirst(req, DATA, url.origin + url.pathname));
     return;
   }
 
-  // Obrázky her z CDN obchodů: cache-first.
-  if (req.destination === 'image' && url.origin !== location.origin) {
-    event.respondWith(cacheFirstImage(req));
+  // Ikony a písma se mění zřídka → rychle z cache.
+  if (/\/(icons|fonts)\//.test(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(req));
     return;
   }
 
-  // Soubory aplikace: okamžitě z cache, na pozadí aktualizovat.
-  if (url.origin === location.origin) {
-    event.respondWith(staleWhileRevalidate(req));
-  }
+  // Stránka, manifest, app.js, style.css → vždy čerstvé ze sítě.
+  event.respondWith(networkFirst(req, SHELL, null));
 });
 
 async function networkFirst(req, cacheName, key) {
   const cache = await caches.open(cacheName);
   try {
-    const res = await fetch(req);
-    if (res.ok) cache.put(key, res.clone());
+    const res = await fetch(req, { cache: 'no-cache' });
+    if (res.ok) cache.put(key || stripSearch(req.url), res.clone());
     return res;
   } catch {
-    const cached = await cache.match(key);
+    const cached = await cache.match(key || stripSearch(req.url)) ||
+                   (req.mode === 'navigate' ? await cache.match('./') : null);
     if (cached) return cached;
-    throw new Error('offline');
+    return Response.error();
   }
+}
+
+function stripSearch(u) {
+  const url = new URL(u);
+  url.search = '';
+  return url.href;
 }
 
 async function staleWhileRevalidate(req) {

@@ -625,7 +625,18 @@
   window.addEventListener('online', () => { toast('Zpět online'); load(); });
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['127.0.0.1', 'localhost'].includes(location.hostname))) {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* bez SW to funguje taky */ });
+    // Když se nainstaluje nová verze service workeru, stránku jednou obnovíme,
+    // aby se hned projevil nový vzhled, název i manifest.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then((reg) => reg.update())
+      .catch(() => { /* bez SW to funguje taky */ });
   }
 
   // ------------------------------------------------------------------ start
