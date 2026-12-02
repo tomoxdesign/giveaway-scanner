@@ -177,6 +177,7 @@
           price: kind === 'free' ? '' : '$' + sale.toFixed(2), price_czk: kind === 'free' ? 0 : Math.round(sale * usd * 10) / 10,
           discount: Math.round(Number(d.savings) || 100),
           image: d.steamAppID ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${d.steamAppID}/header.jpg` : (d.thumb || ''),
+          cover: d.steamAppID ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${d.steamAppID}/library_600x900.jpg` : '',
           url: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID,
           start: null, end: null, rank: rank * 2,
           sources: [{ name: 'CheapShark', url: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID }],
@@ -272,7 +273,7 @@
     $('#stat-count-label').textContent = deals ? 'slev' : 'nabídek';
     if (deals) {
       const avg = list.length ? list.reduce((s, i) => s + i.discount, 0) / list.length : 0;
-      $('#stat-worth').textContent = `−${Math.round(avg)} %`;
+      $('#stat-worth').textContent = `${Math.round(avg)} %`;
       $('#stat-worth-label').textContent = 'průměrná sleva';
     } else {
       $('#stat-worth').textContent = fmtCzk(list.reduce((s, i) => s + (i.regular_czk || 0), 0));
@@ -362,94 +363,85 @@
     return b;
   }
 
-  function tag(text, cls = '', iconId = null) {
-    const t = document.createElement('span');
-    t.className = 'tag ' + cls;
-    if (iconId) t.append(icon(iconId));
-    t.append(text);
-    return t;
-  }
-
   const tpl = $('#card-tpl');
   function card(it, idx) {
     const node = tpl.content.firstElementChild.cloneNode(true);
     const key = keyOf(it);
     const owned = !!state.claimed[key];
     const isDeal = it.kind === 'deal';
-    const url = safeUrl(it.url);
     node.dataset.store = it.store;
     node.style.animationDelay = `${Math.min(idx, 12) * 25}ms`;
     node.classList.toggle('is-owned', owned);
 
-    const media = $('.card-media', node);
-    media.href = url;
-    media.setAttribute('aria-label', it.title);
-    const img = $('img', media);
-    if (it.image) {
-      img.src = safeUrl(it.image);
-      img.addEventListener('error', () => img.classList.add('broken'), { once: true });
-    } else img.classList.add('broken');
+    const link = $('.tile-link', node);
+    link.href = safeUrl(it.url);
+    link.title = `${it.title} – otevřít v obchodě ${it.store_name}`;
 
-    const pill = $('.store-pill', node);
-    setIcon($('.ico', pill), storeIcon(it.store));
-    $('span', pill).textContent = it.store_name;
+    // obal: nejdřív obal na výšku/čtverec, při chybě široký obrázek, pak ikona
+    const img = $('img', node);
+    const sources = [it.cover, it.image].filter(Boolean).map(safeUrl);
+    const nextImg = () => {
+      const src = sources.shift();
+      if (src) img.src = src; else img.classList.add('broken');
+    };
+    img.addEventListener('error', nextImg);
+    img.addEventListener('load', () => img.classList.add('loaded'));
+    nextImg();
+
+    const badge = $('.store-badge', node);
+    setIcon($('.ico', badge), storeIcon(it.store));
+    $('span', badge).textContent = it.store_name;
+    badge.title = it.store_name;
     $('.dlc-pill', node).hidden = it.type !== 'dlc';
 
-    $('.card-title', node).textContent = it.title;
-    $('.card-title', node).title = it.title;
+    // meta řádek: platformy (PS4 · PS5) nebo obchod, + PS Plus
+    const meta = $('.tile-meta', node);
+    meta.textContent = (it.platforms && it.platforms.length) ? it.platforms.join(' · ') : it.store_name;
+    if (it.plus) {
+      const plus = document.createElement('span');
+      plus.className = 'plus';
+      plus.textContent = ' · PS Plus';
+      meta.append(plus);
+    }
 
-    // cena
-    const badge = $('.free-pill', node);
+    $('.tile-title', node).textContent = it.title;
+
+    // cenovka pod obrázkem
+    const disc = $('.disc', node);
     if (isDeal) {
-      badge.textContent = `−${it.discount} %`;
-      badge.classList.add('deal');
-      if (it.discount >= 75) badge.classList.add('hot');
+      disc.textContent = `−${it.discount} %`;
       $('.now', node).textContent = it.price;
+    } else if (it.status === 'upcoming') {
+      disc.textContent = 'Brzy zdarma';
+      disc.classList.add('soon');
     } else {
-      badge.textContent = it.status === 'upcoming' ? 'Brzy zdarma' : 'Zdarma';
-      badge.classList.toggle('soon', it.status === 'upcoming');
+      disc.textContent = 'Zdarma';
+      disc.classList.add('free');
     }
     $('.was', node).textContent = it.regular || '';
-    // cizí měna → orientační přepočet na Kč (podle něj se i filtruje)
-    if (isDeal && it.price && !/Kč/.test(it.price) && it.price_czk) $('.approx', node).textContent = `≈ ${fmtCzk(it.price_czk)}`;
-    else if (!isDeal && it.regular && !/Kč/.test(it.regular) && it.regular_czk) $('.was', node).title = `≈ ${fmtCzk(it.regular_czk)}`;
 
-    // štítky
-    const tags = $('.card-tags', node);
-    for (const p of it.platforms || []) tags.append(tag(p));
-    if (it.plus) tags.append(tag('PS Plus', 'plus', 'i-crown'));
-
-    // čas
-    const time = $('.card-time', node);
+    // řádek pod cenou: odpočet / přepočet na Kč
+    const sub = $('.tile-sub', node);
     const now = Date.now();
     if (it.status === 'upcoming' && it.start) {
-      setIcon($('.ico', time), 'i-calendar-clock');
       const ms = new Date(it.start) - now;
-      $('span', time).textContent = ms > 0 ? `Začíná za ${duration(ms)} · ${fmtDate(it.start)}` : `Od ${fmtDate(it.start)}`;
+      sub.append(icon('i-calendar-clock'), ms > 0 ? `za ${duration(ms)}` : `od ${fmtDate(it.start)}`);
+      sub.title = fmtDate(it.start);
     } else if (it.end) {
       const ms = new Date(it.end) - now;
-      setIcon($('.ico', time), 'i-timer');
-      $('span', time).textContent = ms > 0 ? `Končí za ${duration(ms)}` : 'Akce skončila';
-      time.title = fmtDate(it.end);
-      if (ms < 6 * 3600000) time.classList.add('urgent');
-      else if (ms < 48 * 3600000) time.classList.add('warn');
-    } else if (isDeal) {
-      time.remove();
-    } else {
-      setIcon($('.ico', time), 'i-clock');
-      $('span', time).textContent = 'Konec neuveden';
+      sub.append(icon('i-timer'), ms > 0 ? `končí za ${duration(ms)}` : 'akce skončila');
+      sub.title = fmtDate(it.end);
+      if (ms < 6 * 3600000) sub.classList.add('urgent');
+      else if (ms < 48 * 3600000) sub.classList.add('warn');
     }
-
-    $('.card-desc', node).textContent = it.description || '';
-
-    const claim = $('.claim', node);
-    claim.href = url;
-    $('span', claim).textContent = isDeal ? 'Do obchodu' : it.status === 'upcoming' ? 'Zobrazit' : 'Získat';
-    claim.title = `Otevřít v obchodě ${it.store_name}`;
+    if (isDeal && it.price && !/Kč/.test(it.price) && it.price_czk && !it.end) {
+      sub.textContent = `≈ ${fmtCzk(it.price_czk)}`;
+    }
 
     const own = $('.own', node);
     own.setAttribute('aria-pressed', String(owned));
     own.title = owned ? 'Odebrat z „Mám“' : 'Označit jako „Mám“';
+    own.setAttribute('aria-label', own.title);
     own.addEventListener('click', () => {
       if (state.claimed[key]) delete state.claimed[key];
       else state.claimed[key] = Date.now();
@@ -457,28 +449,15 @@
       toast(state.claimed[key] ? `„${it.title}“ přidáno do Mám` : 'Odebráno z Mám');
       render({ keepPage: true });
     });
-
-    const via = $('.card-via', node);
-    via.append('Zdroj: ');
-    (it.sources || []).forEach((s, i) => {
-      if (i) via.append(', ');
-      const a = document.createElement('a');
-      a.href = safeUrl(s.url);
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = s.name;
-      via.append(a);
-    });
     return node;
   }
 
   function renderSkeleton() {
-    $('#list').replaceChildren(...Array.from({ length: 8 }, () => {
+    $('#list').replaceChildren(...Array.from({ length: 10 }, () => {
       const c = document.createElement('div');
-      c.className = 'card skeleton';
-      c.innerHTML = '<div class="card-media"></div><div class="card-body">' +
-        '<div class="sk" style="width:75%;height:18px"></div><div class="sk" style="width:40%"></div>' +
-        '<div class="sk" style="width:55%"></div><div class="sk" style="width:100%;height:38px;margin-top:auto"></div></div>';
+      c.className = 'tile skeleton';
+      c.innerHTML = '<div class="tile-media"></div><div class="sk" style="width:40%"></div>' +
+        '<div class="sk" style="width:85%;height:14px"></div><div class="sk" style="width:60%;height:18px"></div>';
       return c;
     }));
   }

@@ -8,7 +8,7 @@
 
   <!-- PWA -->
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#0b0c11" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0d0e12" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f5f6fa" media="(prefers-color-scheme: light)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -258,34 +258,28 @@
 
   <!-- ============================ KARTA ============================ -->
   <template id="card-tpl">
-    <article class="card">
-      <a class="card-media" target="_blank" rel="noopener" tabindex="-1">
-        <img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
-        <span class="media-fallback"><svg class="ico"><use href="icons/sprite.svg#i-gamepad-2"/></svg></span>
-        <span class="store-pill"><svg class="ico"></svg><span></span></span>
-        <span class="dlc-pill" hidden><svg class="ico"><use href="icons/sprite.svg#i-layers"/></svg>DLC</span>
+    <article class="tile">
+      <a class="tile-link" target="_blank" rel="noopener">
+        <div class="tile-media">
+          <img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+          <span class="media-fallback"><svg class="ico"><use href="icons/sprite.svg#i-gamepad-2"/></svg></span>
+          <span class="store-badge"><svg class="ico"></svg><span></span></span>
+          <span class="dlc-pill" hidden>DLC</span>
+        </div>
+        <div class="tile-body">
+          <div class="tile-meta"></div>
+          <h3 class="tile-title"></h3>
+          <div class="price-tag">
+            <span class="disc"></span>
+            <span class="now"></span>
+            <s class="was"></s>
+          </div>
+          <div class="tile-sub"></div>
+        </div>
       </a>
-      <div class="card-body">
-        <h3 class="card-title"></h3>
-        <div class="card-price">
-          <span class="free-pill"></span>
-          <strong class="now"></strong>
-          <s class="was"></s>
-          <span class="approx"></span>
-        </div>
-        <div class="card-tags"></div>
-        <div class="card-time"><svg class="ico"></svg><span></span></div>
-        <p class="card-desc"></p>
-        <div class="card-actions">
-          <a class="btn btn-primary claim" target="_blank" rel="noopener">
-            <span></span><svg class="ico"><use href="icons/sprite.svg#i-external-link"/></svg>
-          </a>
-          <button class="icon-btn own" type="button" aria-pressed="false" title="Označit jako „Mám“">
-            <svg class="ico"><use href="icons/sprite.svg#i-check"/></svg>
-          </button>
-        </div>
-        <div class="card-via"></div>
-      </div>
+      <button class="own" type="button" aria-pressed="false" title="Označit jako „Mám“">
+        <svg class="ico"><use href="icons/sprite.svg#i-check"/></svg>
+      </button>
     </article>
   </template>
 

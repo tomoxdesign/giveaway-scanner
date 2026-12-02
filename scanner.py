@@ -240,6 +240,10 @@ def make_item(**kw) -> dict:
         "sources": [{"name": kw["source"], "url": kw.get("source_url") or kw.get("url") or ""}],
         "rank": kw.get("rank", 9999),
     }
+    if kw.get("appid"):
+        item["appid"] = int(kw["appid"])  # jen interně pro doplnění obrázků, před uložením se odstraní
+    if kw.get("cover"):
+        item["cover"] = kw["cover"]  # obal na výšku / čtverec pro dlaždice
     if kw.get("description"):
         item["description"] = clean_text(kw["description"])
     if kw.get("platforms"):
@@ -297,8 +301,9 @@ def source_epic() -> list[dict]:
         images = {img.get("type"): img.get("url") for img in el.get("keyImages") or []}
         image = next((images[k] for k in ("OfferImageWide", "DieselStoreFrontWide", "featuredMedia",
                                           "Thumbnail", "OfferImageTall") if images.get(k)), "")
+        cover = images.get("OfferImageTall") or images.get("Thumbnail") or ""
         items.append(make_item(
-            kind="free", title=el.get("title") or "Neznámá hra", store="epic",
+            kind="free", title=el.get("title") or "Neznámá hra", store="epic", cover=cover,
             type="dlc" if el.get("offerType") == "ADD_ON" else "game", status=status,
             regular_amount=original, currency=price.get("currencyCode"),
             image=image, url=link, description=el.get("description"),
@@ -338,6 +343,9 @@ def _steam_search(category: str, kind: str, *, free: bool, limit: int) -> list[d
                 kind="free" if free else "deal", title=title.group(1), store="steam", type=kind,
                 regular_amount=regular, price_amount=(int(final.group(1)) / 100 if final else 0),
                 currency=currency or "EUR", discount=pct,
+                cover=(f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appid.group(1)}/library_600x900.jpg"
+                       if appid else None),
+                appid=appid.group(1) if appid else None,
                 image=image, url=href.group(1), source="Steam", rank=start + len(items),
             ))
         start += len(rows)
@@ -373,6 +381,7 @@ def source_gog() -> list[dict]:
                 regular_amount=base, price_amount=final,
                 currency=(price.get("baseMoney") or {}).get("currency") or "EUR",
                 image=p.get("coverHorizontal") or p.get("coverVertical") or "",
+                cover=p.get("coverVertical"),
                 url=p.get("storeLink") or f"https://www.gog.com/en/game/{p.get('slug')}",
                 source="GOG", rank=len(items),
             ))
@@ -419,6 +428,9 @@ def source_playstation() -> list[dict]:
                           if media.get(r)), "")
             if image:
                 image += "?w=480"
+            cover = media.get("MASTER") or media.get("GAMEHUB_COVER_ART") or ""
+            if cover:
+                cover += "?w=440"
             pid = p.get("id") or ""
             platforms = [x for x in p.get("platforms") or [] if x.startswith("PS")]
             items.append(make_item(
@@ -428,7 +440,7 @@ def source_playstation() -> list[dict]:
                 type="dlc" if p.get("storeDisplayClassification") in PS_DLC_CLASSES else "game",
                 regular_amount=regular, price_amount=final, currency=currency or "CZK",
                 plus=bool(price.get("isExclusive") or price.get("isTiedToSubscription")),
-                image=image, url=f"https://store.playstation.com/cs-cz/product/{pid}",
+                image=image, cover=cover, url=f"https://store.playstation.com/cs-cz/product/{pid}",
                 source="PlayStation Store", rank=offset + idx,
             ))
         offset += len(products)
@@ -556,7 +568,9 @@ def source_cheapshark() -> list[dict]:
             regular_amount=normal, price_amount=sale, currency="USD",
             discount=round(float(deal.get("savings") or 0)),
             image=image, url="https://www.cheapshark.com/redirect?dealID=" + str(deal.get("dealID")),
-            source="CheapShark", rank=rank,
+            cover=(f"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appid}/library_600x900.jpg"
+                   if appid else None),
+            source="CheapShark", rank=rank, appid=appid or None,
         ))
 
     # zdarma
@@ -607,6 +621,35 @@ SOURCES = {
 }
 
 
+def steam_assets(items: list[dict]) -> int:
+    """Doplní správné adresy obrázků ze Steamu (nové hry mají obrázky v adresářích s hashem)."""
+    appids = sorted({i["appid"] for i in items if i.get("appid")})
+    found = {}
+    for chunk in range(0, len(appids), 100):
+        req = {"ids": [{"appid": a} for a in appids[chunk:chunk + 100]],
+               "context": {"country_code": COUNTRY, "language": "english"},
+               "data_request": {"include_assets": True}}
+        data = http_json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json="
+                         + urllib.parse.quote(json.dumps(req)))
+        for it in (data.get("response") or {}).get("store_items") or []:
+            assets = it.get("assets") or {}
+            fmt = assets.get("asset_url_format")
+            if not fmt or not it.get("appid"):
+                continue
+            url = lambda f: "https://shared.fastly.steamstatic.com/store_item_assets/" + fmt.replace("${FILENAME}", f)
+            found[it["appid"]] = (
+                url(assets["library_capsule"]) if assets.get("library_capsule") else None,
+                url(assets.get("header") or assets.get("main_capsule")) if (assets.get("header") or assets.get("main_capsule")) else None,
+            )
+    for i in items:
+        cover, header = found.get(i.get("appid"), (None, None))
+        if cover:
+            i["cover"] = cover
+        if header:
+            i["image"] = header
+    return len(found)
+
+
 # =========================================================================== sloučení
 
 def merge(items: list[dict]) -> list[dict]:
@@ -621,7 +664,7 @@ def merge(items: list[dict]) -> list[dict]:
         base = merged[key]
         known = {s["name"] for s in base["sources"]}
         base["sources"] += [s for s in item["sources"] if s["name"] not in known]
-        for field in ("image", "description", "end", "start", "regular", "platforms"):
+        for field in ("image", "cover", "description", "end", "start", "regular", "platforms"):
             if not base.get(field) and item.get(field):
                 base[field] = item[field]
         if not base["regular_czk"] and item["regular_czk"]:
@@ -657,6 +700,13 @@ def scan(log=print) -> dict:
             except Exception as exc:  # noqa: BLE001
                 status.append({"name": name, "ok": False, "count": 0, "error": str(exc)[:200]})
                 log(f"  [CHYBA] {name:<18} {exc}")
+    try:
+        n = steam_assets(collected)
+        log(f"  [OK]    Obrázky Steam      {n} her")
+    except Exception as exc:  # noqa: BLE001
+        log(f"  [CHYBA] Obrázky Steam – {exc}")
+    for i in collected:
+        i.pop("appid", None)
     items = merge(collected)
     free = sum(1 for i in items if i["kind"] == "free")
     log(f"  Celkem {free} zdarma + {len(items) - free} slev za {time.time() - started:.1f} s")

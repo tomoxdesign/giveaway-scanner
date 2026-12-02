@@ -1,6 +1,6 @@
 /* Service worker – offline režim a rychlé načítání.
  * Při změně souborů aplikace zvyš VERSION, aby si klienti stáhli novou verzi. */
-const VERSION = 'v3.1.2';
+const VERSION = 'v3.2.0';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data';
 const IMAGES = 'images';
