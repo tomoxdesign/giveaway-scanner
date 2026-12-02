@@ -6,6 +6,12 @@ Najde **placené hry, které jsou právě zdarma**, a **aktuální slevy** (PC i
 a zobrazí je na jedné stránce se štítkem obchodu (Steam, Epic Games, GOG, PlayStation Store,
 itch.io, IndieGala, Humble, Ubisoft…). Slevy jdou filtrovat podle ceny v Kč a výše slevy.
 
+**👉 Otevřít aplikaci: [tomoxdesign.github.io/giveaway-scanner](https://tomoxdesign.github.io/giveaway-scanner/)**
+
+<p align="center">
+  <img src="screenshots/mobil.png" alt="Náhled mobilní aplikace – záložky Zdarma, Slevy a Brzy zdarma" width="900">
+</p>
+
 ## Zdroje dat
 
 | Zdroj | Zdarma | Slevy |
