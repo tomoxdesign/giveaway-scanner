@@ -47,6 +47,21 @@ py scanner.py          # jen výpis do konzole
 ```
 Nepotřebuje žádné knihovny, používá jen standardní knihovnu Pythonu 3.10+.
 
+## Instalace jako aplikace (mobil / PC)
+Stránka je PWA – nainstaluje se jako normální aplikace s ikonou a funguje i offline
+(zobrazí naposledy stažená data).
+- **Android (Chrome):** otevři stránku → tlačítko **Instalovat** v aplikaci, nebo menu ⋮ → *Nainstalovat aplikaci*.
+- **iPhone (Safari):** tlačítko **Instalovat** ukáže návod: *Sdílet → Přidat na plochu*.
+- **PC (Chrome/Edge):** tlačítko **Instalovat** nebo ikona instalace v adresním řádku.
+
+## Ikony
+Všechny ikony jsou uložené v projektu (`docs/icons/`) – nic se nenačítá z cizích serverů.
+- UI ikony: [Lucide](https://lucide.dev) (ISC licence)
+- loga obchodů: [Simple Icons](https://simpleicons.org) (CC0)
+- znovu stáhnout / přidat ikonu: uprav seznam v `tools/fetch_icons.py` a spusť `py tools/fetch_icons.py`
+
+Po změně souborů aplikace zvyš `VERSION` v `docs/sw.js`, aby se nainstalovaným aplikacím stáhla nová verze.
+
 ## Funkce stránky
 - štítky obchodů s barvami + filtr podle obchodu (lze kombinovat více)
 - filtr Hry / DLC, minimální hodnota, hledání, řazení (hodnota, brzy končí, název, obchod)

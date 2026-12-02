@@ -28,9 +28,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onefile --console
           --name GiveawayScanner
-          --add-data "docs/index.html;docs"
-          --add-data "docs/app.js;docs"
-          --add-data "docs/style.css;docs"
+          --add-data "docs;docs" --exclude-module tkinter
           app.py
 
       - uses: actions/upload-artifact@v4

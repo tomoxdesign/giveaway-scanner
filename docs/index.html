@@ -2,96 +2,217 @@
 <html lang="cs">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hry zdarma – Giveaway Scanner</title>
-  <meta name="description" content="Placené PC hry, které jsou právě zdarma – Steam, Epic, GOG, itch.io a další obchody na jednom místě.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hry zdarma</title>
+  <meta name="description" content="Placené PC hry, které jsou právě zdarma – Steam, Epic Games, GOG, itch.io a další obchody na jednom místě.">
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b0c11" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f6fa" media="(prefers-color-scheme: light)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Hry zdarma">
+  <link rel="icon" type="image/svg+xml" href="icons/app.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <span class="logo">🎮</span>
-      <div>
-        <h1>Giveaway Scanner</h1>
-        <p>Placené PC hry, které jsou právě zdarma</p>
+  <!-- ============================ HEADER ============================ -->
+  <header class="appbar">
+    <div class="appbar-inner">
+      <a class="brand" href="./" aria-label="Hry zdarma – domů">
+        <img src="icons/app.svg" alt="" width="36" height="36">
+        <span class="brand-text">
+          <strong>Hry zdarma</strong>
+          <small id="updated">Načítám…</small>
+        </span>
+      </a>
+
+      <nav class="tabs tabs-top" aria-label="Sekce">
+        <button class="tab" data-tab="now" type="button">
+          <svg class="ico"><use href="icons/sprite.svg#i-gift"/></svg><span>Zdarma teď</span><b class="count" data-count="now"></b>
+        </button>
+        <button class="tab" data-tab="soon" type="button">
+          <svg class="ico"><use href="icons/sprite.svg#i-calendar-clock"/></svg><span>Brzy zdarma</span><b class="count" data-count="soon"></b>
+        </button>
+        <button class="tab" data-tab="owned" type="button">
+          <svg class="ico"><use href="icons/sprite.svg#i-bookmark-check"/></svg><span>Mám</span><b class="count" data-count="owned"></b>
+        </button>
+      </nav>
+
+      <div class="appbar-actions">
+        <button id="install" class="btn btn-tonal" type="button" hidden>
+          <svg class="ico"><use href="icons/sprite.svg#i-download"/></svg><span>Instalovat</span>
+        </button>
+        <button id="refresh" class="icon-btn" type="button" aria-label="Aktualizovat" title="Aktualizovat">
+          <svg class="ico"><use href="icons/sprite.svg#i-refresh-cw"/></svg>
+        </button>
       </div>
     </div>
-    <button id="refresh" type="button">↻ Aktualizovat</button>
   </header>
 
-  <main>
-    <section class="hero">
-      <div>
-        <div class="eyebrow">DENNÍ PŘEHLED · VÍCE ZDROJŮ</div>
-        <h2>Co si dnes můžeš přidat do knihovny?</h2>
-        <p class="updated" id="updated">Načítám data…</p>
-      </div>
-      <div class="stats">
-        <div><strong id="stat-count">–</strong><span>nabídek</span></div>
-        <div><strong id="stat-worth">–</strong><span>celková hodnota</span></div>
-        <div><strong id="stat-stores">–</strong><span>obchodů</span></div>
-      </div>
+  <main id="main">
+    <!-- ============================ SUMMARY ============================ -->
+    <section class="summary" aria-label="Souhrn">
+      <div class="stat"><span class="stat-value" id="stat-count">–</span><span class="stat-label">nabídek</span></div>
+      <div class="stat"><span class="stat-value" id="stat-worth">–</span><span class="stat-label">celková hodnota</span></div>
+      <div class="stat"><span class="stat-value" id="stat-stores">–</span><span class="stat-label">obchodů</span></div>
     </section>
 
-    <div id="error" class="error" hidden></div>
-
-    <section class="filters" aria-label="Filtry">
-      <div class="chips" id="store-chips"></div>
-      <div class="controls">
-        <input id="search" type="search" placeholder="Hledat hru…" aria-label="Hledat hru">
-        <select id="type" aria-label="Typ">
-          <option value="game">Jen celé hry</option>
-          <option value="all">Hry + DLC</option>
-          <option value="dlc">Jen DLC</option>
-        </select>
-        <select id="minworth" aria-label="Minimální hodnota">
-          <option value="0">Jakákoli hodnota</option>
-          <option value="2">Hodnota 2 $+</option>
-          <option value="5">Hodnota 5 $+</option>
-          <option value="10">Hodnota 10 $+</option>
-        </select>
-        <select id="sort" aria-label="Řazení">
-          <option value="worth">Nejdražší první</option>
-          <option value="end">Brzy končí</option>
-          <option value="title">Podle názvu</option>
-          <option value="store">Podle obchodu</option>
-        </select>
-        <label class="check"><input type="checkbox" id="hide-claimed"> Skrýt vyzvednuté</label>
-      </div>
+    <!-- ============================ TOOLBAR ============================ -->
+    <section class="toolbar" aria-label="Hledání a filtry">
+      <label class="search">
+        <svg class="ico"><use href="icons/sprite.svg#i-search"/></svg>
+        <input id="search" type="search" placeholder="Hledat hru nebo obchod" autocomplete="off" enterkeyhint="search">
+        <button id="search-clear" class="search-clear" type="button" aria-label="Vymazat" hidden>
+          <svg class="ico"><use href="icons/sprite.svg#i-x"/></svg>
+        </button>
+      </label>
+      <button id="open-filters" class="btn btn-outline filter-btn" type="button">
+        <svg class="ico"><use href="icons/sprite.svg#i-sliders-horizontal"/></svg>
+        <span>Filtry</span><b class="badge" id="filter-badge" hidden></b>
+      </button>
     </section>
 
-    <section id="games" class="games" aria-live="polite"></section>
+    <div class="chips-scroller">
+      <div class="chips" id="store-chips" role="group" aria-label="Obchody"></div>
+    </div>
 
-    <section id="upcoming-wrap" class="upcoming-wrap" hidden>
-      <h2 class="section-title">⏳ Brzy zdarma</h2>
-      <div id="upcoming" class="games small"></div>
-    </section>
+    <div id="banner" class="banner" hidden></div>
 
-    <footer>
+    <!-- ============================ LIST ============================ -->
+    <section id="list" class="grid" aria-live="polite"></section>
+
+    <footer class="footer">
       <div class="sources" id="sources"></div>
-      <p>Data se sbírají z Epic Games Store, Steamu, GOG, itch.io, <a href="https://www.gamerpower.com/" target="_blank" rel="noopener">GamerPower</a> a <a href="https://www.cheapshark.com/" target="_blank" rel="noopener">CheapShark</a>.
-      Ceny jsou orientační (běžná cena v daném obchodě). Před vyzvednutím ověř podmínky přímo v obchodě.</p>
+      <p>
+        Zdroje: Epic Games Store, Steam, GOG, itch.io,
+        <a href="https://www.gamerpower.com/" target="_blank" rel="noopener">GamerPower</a> a
+        <a href="https://www.cheapshark.com/" target="_blank" rel="noopener">CheapShark</a>.
+        Ceny jsou orientační. Podmínky vždy ověř v obchodě.
+      </p>
     </footer>
   </main>
 
+  <!-- ============================ BOTTOM NAV (mobil) ============================ -->
+  <nav class="tabs tabs-bottom" aria-label="Sekce">
+    <button class="tab" data-tab="now" type="button">
+      <svg class="ico"><use href="icons/sprite.svg#i-gift"/></svg><span>Zdarma teď</span><b class="count" data-count="now"></b>
+    </button>
+    <button class="tab" data-tab="soon" type="button">
+      <svg class="ico"><use href="icons/sprite.svg#i-calendar-clock"/></svg><span>Brzy</span><b class="count" data-count="soon"></b>
+    </button>
+    <button class="tab" data-tab="owned" type="button">
+      <svg class="ico"><use href="icons/sprite.svg#i-bookmark-check"/></svg><span>Mám</span><b class="count" data-count="owned"></b>
+    </button>
+  </nav>
+
+  <!-- ============================ FILTRY ============================ -->
+  <dialog id="filters" class="sheet" aria-labelledby="filters-title">
+    <form method="dialog" class="sheet-body">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="sheet-head">
+        <h2 id="filters-title" tabindex="-1" autofocus>Filtry a řazení</h2>
+        <button class="icon-btn" value="close" aria-label="Zavřít">
+          <svg class="ico"><use href="icons/sprite.svg#i-x"/></svg>
+        </button>
+      </header>
+
+      <fieldset class="field">
+        <legend>Typ obsahu</legend>
+        <div class="segmented" data-filter="type">
+          <label><input type="radio" name="type" value="game"><span>Celé hry</span></label>
+          <label><input type="radio" name="type" value="all"><span>Hry + DLC</span></label>
+          <label><input type="radio" name="type" value="dlc"><span>Jen DLC</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>Minimální běžná cena</legend>
+        <div class="segmented" data-filter="minworth">
+          <label><input type="radio" name="minworth" value="0"><span>Vše</span></label>
+          <label><input type="radio" name="minworth" value="2"><span>2 $+</span></label>
+          <label><input type="radio" name="minworth" value="5"><span>5 $+</span></label>
+          <label><input type="radio" name="minworth" value="10"><span>10 $+</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>Řazení</legend>
+        <div class="radio-list" data-filter="sort">
+          <label><input type="radio" name="sort" value="worth"><span>Nejvyšší hodnota</span></label>
+          <label><input type="radio" name="sort" value="end"><span>Brzy končí</span></label>
+          <label><input type="radio" name="sort" value="title"><span>Podle názvu</span></label>
+          <label><input type="radio" name="sort" value="store"><span>Podle obchodu</span></label>
+        </div>
+      </fieldset>
+
+      <label class="switch-row">
+        <span>
+          <strong>Skrýt vyzvednuté</strong>
+          <small>Hry označené jako „Mám“ se v přehledu nezobrazí</small>
+        </span>
+        <input type="checkbox" id="hide-claimed" class="switch">
+      </label>
+
+      <footer class="sheet-foot">
+        <button type="button" id="reset-filters" class="btn btn-ghost">Obnovit výchozí</button>
+        <button value="close" class="btn btn-primary">Zobrazit výsledky</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============================ iOS instalace ============================ -->
+  <dialog id="ios-install" class="sheet" aria-labelledby="ios-title">
+    <form method="dialog" class="sheet-body">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="sheet-head">
+        <h2 id="ios-title" tabindex="-1" autofocus>Přidat na plochu</h2>
+        <button class="icon-btn" value="close" aria-label="Zavřít">
+          <svg class="ico"><use href="icons/sprite.svg#i-x"/></svg>
+        </button>
+      </header>
+      <ol class="steps">
+        <li><svg class="ico"><use href="icons/sprite.svg#i-share"/></svg> V Safari klepni na <b>Sdílet</b></li>
+        <li><svg class="ico"><use href="icons/sprite.svg#i-square-plus"/></svg> Zvol <b>Přidat na plochu</b></li>
+        <li><svg class="ico"><use href="icons/sprite.svg#i-circle-check"/></svg> Potvrď <b>Přidat</b> – hotovo</li>
+      </ol>
+      <footer class="sheet-foot"><button value="close" class="btn btn-primary">Rozumím</button></footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- ============================ KARTA ============================ -->
   <template id="card-tpl">
     <article class="card">
-      <div class="cover">
-        <img alt="" loading="lazy" referrerpolicy="no-referrer">
-        <span class="store-badge"></span>
-        <span class="type-badge" hidden>DLC</span>
-      </div>
-      <div class="cardbody">
-        <h3></h3>
-        <div class="price"><s class="worth"></s><span class="free">ZDARMA</span></div>
-        <div class="when"></div>
-        <p class="desc"></p>
-        <div class="actions">
-          <a class="claim" target="_blank" rel="noopener"></a>
-          <button class="own" type="button" title="Označit jako vyzvednuté">✓</button>
+      <a class="card-media" target="_blank" rel="noopener" tabindex="-1">
+        <img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        <span class="media-fallback"><svg class="ico"><use href="icons/sprite.svg#i-gamepad-2"/></svg></span>
+        <span class="store-pill"><svg class="ico"></svg><span></span></span>
+        <span class="dlc-pill" hidden><svg class="ico"><use href="icons/sprite.svg#i-layers"/></svg>DLC</span>
+      </a>
+      <div class="card-body">
+        <h3 class="card-title"></h3>
+        <div class="card-price">
+          <span class="free-pill"></span>
+          <s class="was"></s>
         </div>
-        <div class="via"></div>
+        <div class="card-time"><svg class="ico"></svg><span></span></div>
+        <p class="card-desc"></p>
+        <div class="card-actions">
+          <a class="btn btn-primary claim" target="_blank" rel="noopener">
+            <span></span><svg class="ico"><use href="icons/sprite.svg#i-external-link"/></svg>
+          </a>
+          <button class="icon-btn own" type="button" aria-pressed="false" title="Označit jako „Mám“">
+            <svg class="ico"><use href="icons/sprite.svg#i-check"/></svg>
+          </button>
+        </div>
+        <div class="card-via"></div>
       </div>
     </article>
   </template>

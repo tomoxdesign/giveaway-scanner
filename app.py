@@ -51,6 +51,13 @@ STORE = Store()
 
 
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".webmanifest": "application/manifest+json",
+        ".js": "text/javascript",
+        ".svg": "image/svg+xml",
+    }
+
     def log_message(self, fmt, *args):  # tichý log, ať konzole zůstane čitelná
         pass
 

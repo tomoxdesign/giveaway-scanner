@@ -5,7 +5,7 @@ echo Sestavuji GiveawayScanner.exe ...
 py -3 -m pip install --upgrade pyinstaller
 if errorlevel 1 ( echo Instalace PyInstaller selhala. & pause & exit /b 1 )
 py -3 -m PyInstaller --noconfirm --clean --onefile --console --name GiveawayScanner ^
-  --add-data "docs/index.html;docs" --add-data "docs/app.js;docs" --add-data "docs/style.css;docs" ^
+  --add-data "docs;docs" --exclude-module tkinter ^
   app.py
 if errorlevel 1 ( echo Build selhal. & pause & exit /b 1 )
 echo.
