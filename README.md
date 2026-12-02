@@ -18,6 +18,7 @@ a dalších obchodů. Nabídky se samy aktualizují každé 2 hodiny.
 - **Brzy zdarma** – co bude zdarma v dalších dnech
 - **Mám** – označ si hry, které už máš, a skryj je ze seznamu
 - přepínač **PC / PlayStation** a odpočet do konce akce
+- **světlý a tmavý vzhled** (nebo automaticky podle telefonu)
 
 ## Instalace do mobilu nebo počítače
 Udavače si můžeš nainstalovat jako aplikaci s vlastní ikonou. Funguje i bez internetu
