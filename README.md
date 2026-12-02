@@ -61,7 +61,9 @@ Stránka je PWA – nainstaluje se jako normální aplikace s ikonou a funguje i
 - **iPhone (Safari):** tlačítko **Instalovat** ukáže návod: *Sdílet → Přidat na plochu*.
 - **PC (Chrome/Edge):** tlačítko **Instalovat** nebo ikona instalace v adresním řádku.
 
-## Ikony
+## Logo, písmo a ikony
+- logo aplikace: `docs/icons/app.svg` (zdroj návrhu v `navrhy-loga/`), PNG ikony + `app.ico` pro exe
+- písmo nadpisů: [Oxanium](https://github.com/sevmeyer/oxanium) (SIL OFL 1.1), uložené v `docs/fonts/`
 Všechny ikony jsou uložené v projektu (`docs/icons/`) – nic se nenačítá z cizích serverů.
 - UI ikony: [Lucide](https://lucide.dev) (ISC licence)
 - loga obchodů: [Simple Icons](https://simpleicons.org) (CC0)

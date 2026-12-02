@@ -1,27 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2f8bff"/>
-      <stop offset="1" stop-color="#0047b3"/>
-    </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".18"/>
-      <stop offset=".5" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22262f"/><stop offset="1" stop-color="#0a0b0f"/></linearGradient><linearGradient id="ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5dff9e"/><stop offset="1" stop-color="#12c763"/></linearGradient><filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="halo" cx=".5" cy=".45" r=".5"><stop offset="0" stop-color="#2bec7d" stop-opacity=".28"/><stop offset="1" stop-color="#2bec7d" stop-opacity="0"/></radialGradient>
   </defs>
   <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <rect width="512" height="512" rx="116" fill="url(#shine)"/>
-  <!-- gamepad (Lucide gamepad-2, ISC) -->
-  <g transform="translate(96 108) scale(13.333)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="6" x2="10" y1="11" y2="11"/>
-    <line x1="8" x2="8" y1="9" y2="13"/>
-    <line x1="15" x2="15.01" y1="12" y2="12" stroke-width="2.4"/>
-    <line x1="18" x2="18.01" y1="10" y2="10" stroke-width="2.4"/>
-    <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59q-.008.077-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"/>
-  </g>
-  <!-- "FREE" štítek -->
-  <g transform="translate(318 300)">
-    <rect width="132" height="62" rx="31" fill="#22c55e"/>
-    <text x="66" y="42" text-anchor="middle" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="32" font-weight="800" fill="#fff" letter-spacing="1">FREE</text>
+  <rect width="512" height="512" rx="116" fill="url(#halo)"/>
+  <path filter="url(#glow)" fill="url(#ac)" d="M156 160H356C404 160 430 192 440 240L456 322C466 374 410 398 376 364L340 328H172L136 364C102 398 46 374 56 322L72 240C82 192 108 160 156 160Z"/>  <g fill="#0f1116">
+    <circle cx="214" cy="222" r="24"/><circle cx="298" cy="278" r="24"/>
+    <rect x="238" y="178" width="36" height="144" rx="18" transform="rotate(34 256 250)"/>
   </g>
 </svg>

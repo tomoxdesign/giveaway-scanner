@@ -1,9 +1,22 @@
+/* Oxanium (SIL OFL 1.1) – lokálně v docs/fonts, pro logo a nadpisy */
+@font-face {
+  font-family: "Oxanium"; font-style: normal; font-weight: 600 800; font-display: swap;
+  src: url("fonts/oxanium-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Oxanium"; font-style: normal; font-weight: 600 800; font-display: swap;
+  src: url("fonts/oxanium-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* =========================================================================
    Hry zdarma – design system (inspirováno konzolovými obchody: tmavé plochy,
    modrý akcent, dlaždice s obalem a cenovkou pod ním)
    ========================================================================= */
 :root {
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Oxanium", var(--font);
 
   --bg: #f3f5f9;
   --surface: #ffffff;
@@ -138,9 +151,9 @@ img { max-width: 100%; }
   display: flex; align-items: center; gap: 16px;
 }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); min-width: 0; }
-.brand img { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+.brand img { width: 38px; height: 38px; flex: none; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.brand-text strong { font-size: 17px; letter-spacing: -.01em; }
+.brand-text strong { font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: .01em; }
 .brand-text small { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .appbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 
@@ -193,7 +206,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 20px var(--gutter) 32px; }
   background: var(--surface); border-radius: var(--r-lg); padding: 14px 16px;
   display: flex; flex-direction: column; min-width: 0;
 }
-.stat-value { font-size: 24px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stat-value { font-family: var(--font-display); font-size: 25px; font-weight: 800; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .stat-label { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .toolbar { display: flex; gap: 10px; margin-top: 18px; }
@@ -364,7 +377,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 20px var(--gutter) 32px; }
   padding: 56px 20px; border: 1px dashed var(--border); border-radius: var(--r-xl); color: var(--text-3);
 }
 .empty .ico { width: 44px; height: 44px; margin-bottom: 10px; }
-.empty h3 { margin: 0 0 4px; color: var(--text); font-size: 17px; }
+.empty h3 { margin: 0 0 4px; color: var(--text); font-family: var(--font-display); font-size: 19px; font-weight: 800; }
 .empty p { margin: 0 0 16px; max-width: 360px; }
 
 .more-wrap { display: flex; justify-content: center; margin-top: 24px; }
@@ -397,7 +410,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 20px var(--gutter) 32px; }
 .sheet-body { display: flex; flex-direction: column; gap: 18px; padding: 8px 20px 20px; }
 .sheet-handle { display: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; }
-.sheet-head h2 { margin: 0; font-size: 18px; outline: none; }
+.sheet-head h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 800; outline: none; }
 .sheet-head .icon-btn { border: 0; background: var(--surface-2); width: 36px; height: 36px; }
 .sheet-foot { display: flex; gap: 10px; justify-content: flex-end; padding-top: 4px; }
 .sheet-foot .btn-primary { flex: 1; max-width: 240px; }

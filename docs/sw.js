@@ -1,6 +1,6 @@
 /* Service worker – offline režim a rychlé načítání.
  * Při změně souborů aplikace zvyš VERSION, aby si klienti stáhli novou verzi. */
-const VERSION = 'v3.2.0';
+const VERSION = 'v3.3.0';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data';
 const IMAGES = 'images';
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icons/sprite.svg', 'icons/app.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
+  'fonts/oxanium-latin.woff2', 'fonts/oxanium-latin-ext.woff2',
 ];
 
 self.addEventListener('install', (event) => {
