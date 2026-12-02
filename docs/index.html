@@ -10,6 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=3.4.1">
   <meta name="theme-color" content="#0f1116" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f5f6fa" media="(prefers-color-scheme: light)">
+  <script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -52,6 +53,9 @@
       <div class="appbar-actions">
         <button id="install" class="btn btn-tonal" type="button" hidden>
           <svg class="ico"><use href="icons/sprite.svg#i-download"/></svg><span>Instalovat</span>
+        </button>
+        <button id="theme" class="icon-btn" type="button" aria-label="Vzhled: podle systému" title="Vzhled: podle systému">
+          <svg class="ico"><use href="icons/sprite.svg#i-sun-moon"/></svg>
         </button>
         <button id="refresh" class="icon-btn" type="button" aria-label="Aktualizovat" title="Aktualizovat">
           <svg class="ico"><use href="icons/sprite.svg#i-refresh-cw"/></svg>

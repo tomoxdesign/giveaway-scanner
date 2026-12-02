@@ -593,6 +593,39 @@
 
   $('#refresh').addEventListener('click', () => load(true));
 
+  // ------------------------------------------------------------------ vzhled (auto / světlý / tmavý)
+  const THEMES = {
+    auto:  { icon: 'i-sun-moon', label: 'Vzhled: podle systému' },
+    light: { icon: 'i-sun',      label: 'Vzhled: světlý' },
+    dark:  { icon: 'i-moon',     label: 'Vzhled: tmavý' },
+  };
+  const themeBtn = $('#theme');
+  const metaThemes = [...document.querySelectorAll('meta[name="theme-color"]')];
+  const metaMedia = metaThemes.map((m) => m.getAttribute('media'));
+  function applyTheme(theme) {
+    if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    else { theme = 'auto'; delete document.documentElement.dataset.theme; }
+    // barva systémové lišty (mobil) podle zvoleného vzhledu
+    metaThemes.forEach((m, i) => {
+      const isDark = metaMedia[i].includes('dark');
+      if (theme === 'auto') m.setAttribute('media', metaMedia[i]);
+      else m.setAttribute('media', (theme === 'dark') === isDark ? 'all' : 'not all');
+    });
+    const t = THEMES[theme];
+    themeBtn.querySelector('use').setAttribute('href', `icons/sprite.svg#${t.icon}`);
+    themeBtn.setAttribute('aria-label', t.label);
+    themeBtn.title = t.label;
+    return theme;
+  }
+  let theme = 'auto';
+  try { theme = localStorage.getItem('theme') || 'auto'; } catch (e) { /* soukromý režim */ }
+  theme = applyTheme(theme);
+  themeBtn.addEventListener('click', () => {
+    const order = ['auto', 'light', 'dark'];
+    theme = applyTheme(order[(order.indexOf(theme) + 1) % order.length]);
+    try { if (theme === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', theme); } catch (e) { /* nic */ }
+  });
+
   // ------------------------------------------------------------------ PWA: instalace + offline
   let deferredPrompt = null;
   const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;

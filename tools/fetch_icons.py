@@ -19,6 +19,7 @@ UI_ICONS = [
     "gamepad-2", "calendar-clock", "gift", "x", "layers", "triangle-alert", "download",
     "store", "circle-check", "timer", "share", "square-plus", "arrow-down-up", "info",
     "wifi-off", "sparkles", "bookmark-check", "eye-off", "badge-percent", "monitor", "crown",
+    "sun", "moon", "sun-moon",
 ]
 # klíč obchodu ve scanner.py -> slug v Simple Icons
 STORE_ICONS = {

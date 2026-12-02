@@ -56,8 +56,9 @@
   color-scheme: light;
 }
 
+/* Tmavý režim: podle systému (výchozí), nebo ručně přes přepínač (html[data-theme]) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0d0e12;
     --surface: #17191f;
     --surface-2: #1f222a;
@@ -83,6 +84,32 @@
     --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / .8);
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0e12;
+  --surface: #17191f;
+  --surface-2: #1f222a;
+  --surface-3: #2b2f39;
+  --border: #252932;
+  --text: #f3f5f9;
+  --text-2: #b7bdcb;
+  --text-3: #838b9c;
+  --accent: #2b83ff;
+  --accent-hover: #4796ff;
+  --accent-soft: #122848;
+  --on-accent: #ffffff;
+  --free: #45d483;
+  --free-bg: #1fae5b;
+  --warn: #fbbf24;
+  --danger: #ff6b6b;
+  --danger-soft: #3b1414;
+  --plus: #ffc72c;
+  --scrim: rgb(0 0 0 / .65);
+  --appbar-bg: rgb(13 14 18 / .82);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .5);
+  --shadow-md: 0 14px 30px -10px rgb(0 0 0 / .8);
+  --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / .8);
+  color-scheme: dark;
 }
 
 /* =========================================================================
