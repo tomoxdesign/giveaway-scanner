@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.spec
+# Data generuje GitHub Actions / exe při každém spuštění
+docs/data/

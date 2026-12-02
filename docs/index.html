@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hry zdarma – Giveaway Scanner</title>
+  <meta name="description" content="Placené PC hry, které jsou právě zdarma – Steam, Epic, GOG, itch.io a další obchody na jednom místě.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">🎮</span>
+      <div>
+        <h1>Giveaway Scanner</h1>
+        <p>Placené PC hry, které jsou právě zdarma</p>
+      </div>
+    </div>
+    <button id="refresh" type="button">↻ Aktualizovat</button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="eyebrow">DENNÍ PŘEHLED · VÍCE ZDROJŮ</div>
+        <h2>Co si dnes můžeš přidat do knihovny?</h2>
+        <p class="updated" id="updated">Načítám data…</p>
+      </div>
+      <div class="stats">
+        <div><strong id="stat-count">–</strong><span>nabídek</span></div>
+        <div><strong id="stat-worth">–</strong><span>celková hodnota</span></div>
+        <div><strong id="stat-stores">–</strong><span>obchodů</span></div>
+      </div>
+    </section>
+
+    <div id="error" class="error" hidden></div>
+
+    <section class="filters" aria-label="Filtry">
+      <div class="chips" id="store-chips"></div>
+      <div class="controls">
+        <input id="search" type="search" placeholder="Hledat hru…" aria-label="Hledat hru">
+        <select id="type" aria-label="Typ">
+          <option value="game">Jen celé hry</option>
+          <option value="all">Hry + DLC</option>
+          <option value="dlc">Jen DLC</option>
+        </select>
+        <select id="minworth" aria-label="Minimální hodnota">
+          <option value="0">Jakákoli hodnota</option>
+          <option value="2">Hodnota 2 $+</option>
+          <option value="5">Hodnota 5 $+</option>
+          <option value="10">Hodnota 10 $+</option>
+        </select>
+        <select id="sort" aria-label="Řazení">
+          <option value="worth">Nejdražší první</option>
+          <option value="end">Brzy končí</option>
+          <option value="title">Podle názvu</option>
+          <option value="store">Podle obchodu</option>
+        </select>
+        <label class="check"><input type="checkbox" id="hide-claimed"> Skrýt vyzvednuté</label>
+      </div>
+    </section>
+
+    <section id="games" class="games" aria-live="polite"></section>
+
+    <section id="upcoming-wrap" class="upcoming-wrap" hidden>
+      <h2 class="section-title">⏳ Brzy zdarma</h2>
+      <div id="upcoming" class="games small"></div>
+    </section>
+
+    <footer>
+      <div class="sources" id="sources"></div>
+      <p>Data se sbírají z Epic Games Store, Steamu, GOG, itch.io, <a href="https://www.gamerpower.com/" target="_blank" rel="noopener">GamerPower</a> a <a href="https://www.cheapshark.com/" target="_blank" rel="noopener">CheapShark</a>.
+      Ceny jsou orientační (běžná cena v daném obchodě). Před vyzvednutím ověř podmínky přímo v obchodě.</p>
+    </footer>
+  </main>
+
+  <template id="card-tpl">
+    <article class="card">
+      <div class="cover">
+        <img alt="" loading="lazy" referrerpolicy="no-referrer">
+        <span class="store-badge"></span>
+        <span class="type-badge" hidden>DLC</span>
+      </div>
+      <div class="cardbody">
+        <h3></h3>
+        <div class="price"><s class="worth"></s><span class="free">ZDARMA</span></div>
+        <div class="when"></div>
+        <p class="desc"></p>
+        <div class="actions">
+          <a class="claim" target="_blank" rel="noopener"></a>
+          <button class="own" type="button" title="Označit jako vyzvednuté">✓</button>
+        </div>
+        <div class="via"></div>
+      </div>
+    </article>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
