@@ -1,4 +1,4 @@
-# Sestaví GiveawayScanner.exe pro Windows.
+# Sestaví UdavacSlev.exe pro Windows.
 # Ruční spuštění (Actions → Build EXE → Run workflow) → exe najdeš v "Artifacts".
 # Push tagu (např. `git tag v2.0 && git push --tags`) → exe se přiloží k Release.
 name: Build EXE
@@ -27,16 +27,16 @@ jobs:
       - name: Sestavení exe
         run: >
           pyinstaller --noconfirm --clean --onefile --console
-          --name GiveawayScanner
+          --name UdavacSlev
           --add-data "docs;docs" --exclude-module tkinter --icon docs/icons/app.ico
           app.py
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GiveawayScanner
-          path: dist/GiveawayScanner.exe
+          name: UdavacSlev
+          path: dist/UdavacSlev.exe
 
       - if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/GiveawayScanner.exe
+          files: dist/UdavacSlev.exe

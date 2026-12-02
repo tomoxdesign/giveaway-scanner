@@ -1,4 +1,4 @@
-/* Hry zdarma – frontend (PWA).
+/* Udavač slev – frontend (PWA).
  * Funguje na GitHub Pages (statický JSON) i v lokálním .exe (navíc POST api/refresh). */
 (() => {
   'use strict';

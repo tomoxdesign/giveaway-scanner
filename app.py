@@ -1,5 +1,5 @@
 """
-Games Giveaway Scanner – lokální verze (zdroj pro .exe).
+Udavač slev – lokální verze (zdroj pro .exe).
 
 Spustí malý webový server jen na tomto počítači (127.0.0.1), naskenuje všechny
 zdroje a otevře stránku v prohlížeči. Stejný frontend jako na GitHub Pages.
@@ -96,7 +96,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     os.system("")  # zapne ANSI ve Windows konzoli
     print("=" * 46)
-    print("        GAMES GIVEAWAY SCANNER")
+    print("              UDAVAČ SLEV")
     print("=" * 46)
     server = make_server()
     url = f"http://127.0.0.1:{server.server_address[1]}/"

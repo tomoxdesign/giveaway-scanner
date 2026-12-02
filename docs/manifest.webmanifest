@@ -1,7 +1,7 @@
 {
-  "name": "Hry zdarma – Giveaway Scanner",
-  "short_name": "Hry zdarma",
-  "description": "Hry zdarma a slevy – Steam, Epic Games, GOG, PlayStation Store, itch.io a další.",
+  "name": "Udavač slev",
+  "short_name": "Udavač slev",
+  "description": "Práská hry zdarma a slevy – Steam, Epic Games, GOG, PlayStation Store, itch.io a další.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

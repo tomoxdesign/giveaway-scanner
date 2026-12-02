@@ -1,5 +1,5 @@
 """
-Games Giveaway Scanner – sběr her zdarma a slev z více obchodů.
+Udavač slev – sběr her zdarma a slev z více obchodů.
 
 Výstup obsahuje dva druhy položek:
   kind = "free"  – placená hra je dočasně zdarma (giveaway, sleva 100 %)
@@ -29,7 +29,7 @@ from email.utils import parsedate_to_datetime
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36 GiveawayScanner/3.0"
+    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36 UdavacSlev/3.0"
 )
 TIMEOUT = 30
 COUNTRY = "CZ"

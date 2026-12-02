@@ -1,4 +1,6 @@
-# 🎮 Games Giveaway Scanner
+# 🎮 Udavač slev
+
+*Práská, kde dávají hry zadarmo a kde zlevnili.*
 
 Najde **placené hry, které jsou právě zdarma**, a **aktuální slevy** (PC i PlayStation)
 a zobrazí je na jedné stránce se štítkem obchodu (Steam, Epic Games, GOG, PlayStation Store,
@@ -37,8 +39,8 @@ vidět, které zdroje hru našly.
 > GitHub po 60 dnech bez commitu v repozitáři pozastaví plánované workflowy –
 > stačí je v záložce Actions znovu povolit (nebo občas něco commitnout).
 
-### 2) GiveawayScanner.exe (pro kamaráda bez Pythonu)
-- Hotové exe je v `dist/GiveawayScanner.exe`. Stačí ho poslat a spustit.
+### 2) UdavacSlev.exe (pro kamaráda bez Pythonu)
+- Hotové exe je v `dist/UdavacSlev.exe`. Stačí ho poslat a spustit.
 - Otevře se prohlížeč; černé okno nech otevřené, zavřením se program ukončí.
 - Tlačítko **Aktualizovat** v exe přeskenuje všechny zdroje okamžitě.
 - Exe můžeš sestavit znovu přes `build_exe.bat`, nebo na GitHubu:
