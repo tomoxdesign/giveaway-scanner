@@ -115,6 +115,7 @@
       $('#banner').hidden = true;
       render();
       if (rescan) toast(`Aktualizováno · ${data.items.filter(isLiveFree).length} zdarma`);
+      liveFallbacks(data);
     } catch (e) {
       showBanner(navigator.onLine
         ? `Nepodařilo se načíst data (${e.message}). Zkus to za chvíli znovu.`
@@ -124,6 +125,68 @@
       btn.classList.remove('spinning');
       btn.disabled = false;
     }
+  }
+
+  // ------------------------------------------------------------------ živé doplnění zdrojů
+  /* Některé API blokují servery GitHubu, ale povolují dotazy z prohlížeče (CORS).
+   * Když zdroj při sestavení selhal, stáhne si ho přímo aplikace. */
+  const normTitle = (t) => t.toLowerCase().replace(/[™®©]/g, '').replace(/[^a-z0-9]+/g, '');
+  const STORE_RULES = [['epic', /epic/i], ['steam', /steam/i], ['gog', /gog/i], ['itch', /itch/i],
+    ['ubisoft', /ubisoft|uplay/i], ['ea', /origin|ea app/i], ['battlenet', /battle\.?net/i],
+    ['humble', /humble/i], ['fanatical', /fanatical/i], ['indiegala', /indiegala/i], ['gmg', /green ?man/i]];
+  const detectStore = (name) => (STORE_RULES.find(([, re]) => re.test(name)) || ['other'])[0];
+  const STORE_NAMES = { epic: 'Epic Games', ubisoft: 'Ubisoft', ea: 'EA App', battlenet: 'Battle.net',
+    humble: 'Humble', fanatical: 'Fanatical', indiegala: 'IndieGala', gmg: 'Green Man Gaming', itch: 'itch.io' };
+
+  async function liveFallbacks(snapshot) {
+    const src = (snapshot.sources || []).find((s) => s.name === 'CheapShark');
+    if (!src || src.ok || src.live) return;
+    src.live = true;
+    try {
+      const api = 'https://www.cheapshark.com/api/1.0/';
+      const getJson = async (path) => { const r = await fetch(api + path); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+      const stores = Object.fromEntries((await getJson('stores')).filter((s) => s.isActive).map((s) => [s.storeID, s.storeName]));
+      const usd = snapshot.rates?.USD || 22;
+      const existing = new Set(snapshot.items.map((i) => `${i.kind}|${i.store}|${normTitle(i.title)}`));
+      const added = [];
+      const best = new Map();
+      const pages = [await getJson('deals?upperPrice=0&pageSize=60')];
+      for (let p = 0; p < 5; p++) {
+        pages.push(await getJson(`deals?onSale=1&sortBy=Deal%20Rating&pageSize=60&pageNumber=${p}`));
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      pages.flat().forEach((d, idx) => {
+        const name = stores[d.storeID] || 'Jiný obchod';
+        if (name === 'Steam' || name === 'GOG') return;
+        const sale = Number(d.salePrice), normal = Number(d.normalPrice);
+        if (!(normal > 0) || !(sale < normal)) return;
+        const prev = best.get(d.gameID);
+        if (!prev || sale < Number(prev.d.salePrice)) best.set(d.gameID, { d, name, rank: prev ? prev.rank : idx });
+      });
+      for (const { d, name, rank } of best.values()) {
+        const sale = Number(d.salePrice), normal = Number(d.normalPrice);
+        const kind = sale === 0 ? 'free' : 'deal';
+        const store = detectStore(name);
+        const key = `${kind}|${store}|${normTitle(d.title)}`;
+        if (existing.has(key)) continue;
+        existing.add(key);
+        added.push({
+          kind, title: d.title, store, store_name: store === 'other' ? name : (STORE_NAMES[store] || name),
+          platform: 'pc', type: 'game', status: 'active',
+          regular: '$' + normal.toFixed(2), regular_czk: Math.round(normal * usd * 10) / 10,
+          price: kind === 'free' ? '' : '$' + sale.toFixed(2), price_czk: kind === 'free' ? 0 : Math.round(sale * usd * 10) / 10,
+          discount: Math.round(Number(d.savings) || 100),
+          image: d.steamAppID ? `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${d.steamAppID}/header.jpg` : (d.thumb || ''),
+          url: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID,
+          start: null, end: null, rank: rank * 2,
+          sources: [{ name: 'CheapShark', url: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID }],
+        });
+      }
+      if (data !== snapshot) return;  // mezitím se načetla jiná data
+      snapshot.items.push(...added);
+      Object.assign(src, { ok: true, count: added.length, name: 'CheapShark (živě)' });
+      render({ keepPage: true });
+    } catch { /* zdroj zůstane označen jako nedostupný */ }
   }
 
   function showBanner(msg) {
