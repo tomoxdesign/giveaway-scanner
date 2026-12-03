@@ -36,9 +36,11 @@ COUNTRY = "CZ"
 
 # Kolik slev stáhnout z jednotlivých obchodů (seřazeno podle popularity).
 LIMIT_PS_DEALS = 1000
+LIMIT_XBOX_PAGES = 40       # × 25 her seřazených podle popularity, ponechají se jen zlevněné
 LIMIT_STEAM_DEALS = 500
 LIMIT_GOG_DEALS = 300
 LIMIT_CHEAPSHARK_PAGES = 8  # × 60 (Steam/GOG se odfiltrují)
+ITCH_MAX_REGULAR = 150      # dražší „plná cena“ na itch.io je téměř vždy vymyšlená
 
 # Kurzy CZK za 1 jednotku – přepíšou se aktuálními kurzy ČNB.
 CZK_RATES = {"CZK": 1.0, "EUR": 24.4, "USD": 22.3, "GBP": 29.2, "PLN": 5.5}
@@ -49,6 +51,7 @@ STORES = {
     "gog": "GOG",
     "itch": "itch.io",
     "playstation": "PlayStation",
+    "xbox": "Xbox",
     "ubisoft": "Ubisoft",
     "ea": "EA App",
     "battlenet": "Battle.net",
@@ -61,7 +64,7 @@ STORES = {
 }
 
 # Důvěryhodnost zdrojů při slučování duplicit (nižší = lepší).
-SOURCE_PRIORITY = {"Epic Games": 0, "Steam": 0, "GOG": 0, "itch.io": 0, "PlayStation Store": 0,
+SOURCE_PRIORITY = {"Epic Games": 0, "Steam": 0, "GOG": 0, "itch.io": 0, "PlayStation Store": 0, "Xbox Store": 0,
                    "GamerPower": 1, "CheapShark": 2}
 
 
@@ -182,6 +185,7 @@ def detect_store(*hints: str) -> str:
         ("gog", ("gog",)),
         ("itch", ("itch.io", "itchio")),
         ("playstation", ("playstation", "ps4", "ps5")),
+        ("xbox", ("xbox", "microsoft store")),
         ("ubisoft", ("ubisoft", "uplay")),
         ("ea", ("origin", "ea app", "ea.com")),
         ("battlenet", ("battle.net", "battlenet")),
@@ -232,6 +236,7 @@ def make_item(**kw) -> dict:
         "regular_czk": regular_czk,
         "price": "" if kind == "free" else (kw.get("price") or format_money(price, currency)),
         "price_czk": price_czk,
+        "currency": currency or "",
         "discount": int(discount),
         "image": kw.get("image") or "",
         "url": kw.get("url") or "",
@@ -250,6 +255,8 @@ def make_item(**kw) -> dict:
         item["platforms"] = kw["platforms"]
     if kw.get("plus"):
         item["plus"] = True
+    if kw.get("gamepass"):
+        item["gamepass"] = True
     item["store_name"] = kw.get("store_name") or STORES.get(item["store"], STORES["other"])
     return item
 
@@ -449,6 +456,51 @@ def source_playstation() -> list[dict]:
     return items
 
 
+XBOX_BROWSE = "https://emerald.xboxservices.com/xboxcomfd/browse?locale=cs-CZ"
+XBOX_PLATFORMS = {"XboxOne": "Xbox One", "XboxSeriesX": "Xbox Series X|S"}
+
+
+def source_xbox() -> list[dict]:
+    """Xbox Store (API webu xbox.com) – nejoblíbenější hry, ponechají se jen zlevněné a zdarma."""
+    items, body = [], {"Filters": "e30=", "ReturnFilters": False, "ChannelKeyToBeUsedInResponse": "X", "ChannelId": ""}
+    rank = 0
+    for _ in range(LIMIT_XBOX_PAGES):
+        req = urllib.request.Request(XBOX_BROWSE, data=json.dumps(body).encode(), method="POST", headers={
+            "User-Agent": USER_AGENT, "Content-Type": "application/json", "Accept": "application/json",
+            "x-ms-api-version": "1.1", "ms-cv": "UdavacSlev.1"})
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for p in data.get("productSummaries") or []:
+            rank += 1
+            platforms = [XBOX_PLATFORMS[x] for x in p.get("availableOn") or [] if x in XBOX_PLATFORMS]
+            if not platforms or p.get("productKind") != "Game":
+                continue
+            offer = next((o for o in (p.get("specificPrices") or {}).get("purchaseable") or []
+                          if (o.get("msrp") or 0) > (o.get("listPrice") or 0) >= 0 and o.get("discountPercentage")), None)
+            if not offer:
+                continue
+            end = parse_date(datetime.strptime(offer["endDateUtc"], "%m/%d/%Y %H:%M:%S").isoformat())                 if offer.get("endDateUtc") and not offer["endDateUtc"].endswith("9998 00:00:00") else None
+            images = p.get("images") or {}
+            img = lambda key, w: (images.get(key) or {}).get("url", "") and f'{images[key]["url"]}?w={w}'
+            pid = p.get("productId") or ""
+            slug = re.sub(r"[^a-z0-9]+", "-", (p.get("title") or "").lower()).strip("-") or "hra"
+            items.append(make_item(
+                kind="free" if not offer["listPrice"] else "deal",
+                title=p.get("title") or "Neznámá hra", store="xbox", platform="xbox", platforms=platforms,
+                regular_amount=float(offer["msrp"]), price_amount=float(offer["listPrice"]),
+                currency=offer.get("currency") or "CZK", discount=round(offer["discountPercentage"]),
+                image=img("superHeroArt", 480) or img("boxArt", 400), cover=img("poster", 360) or img("boxArt", 400),
+                url=f"https://www.xbox.com/cs-CZ/games/store/{slug}/{pid}", end=end,
+                gamepass=bool(p.get("includedWithPassesProductIds")),
+                description=p.get("shortDescription"), source="Xbox Store", rank=rank,
+            ))
+        ct = ((data.get("channels") or {}).get("X") or {}).get("encodedCT")
+        if not ct:
+            break
+        body["EncodedCT"] = ct
+    return items
+
+
 def source_itch(max_pages: int = 10) -> list[dict]:
     """itch.io RSS 'on sale' – sleva 100 % (zdarma) i ostatní slevy."""
     items = []
@@ -466,6 +518,8 @@ def source_itch(max_pages: int = 10) -> list[dict]:
             price, _ = parse_money(tag("price"))
             if pct <= 0 or regular <= 0:
                 continue
+            if regular > ITCH_MAX_REGULAR:
+                continue  # vymyšlená „plná cena“ (např. $9 999,99), aby sleva vypadala jako 100 %
             desc = tag("description").replace("<![CDATA[", "").replace("]]>", "")
             items.append(make_item(
                 kind="free" if pct == 100 else "deal",
@@ -479,10 +533,10 @@ def source_itch(max_pages: int = 10) -> list[dict]:
 
 
 def source_gamerpower() -> list[dict]:
-    """GamerPower API – giveawaye klíčů (PC i PlayStation)."""
+    """GamerPower API – giveawaye klíčů (PC, PlayStation i Xbox)."""
     seen, items = set(), []
     now = datetime.now(timezone.utc)
-    for platform_filter in ("pc", "ps4", "ps5"):
+    for platform_filter in ("pc", "ps4", "ps5", "xbox-one", "xbox-series-xs"):
         data = http_json(f"https://www.gamerpower.com/api/giveaways?platform={platform_filter}&sort-by=date")
         if isinstance(data, dict):
             continue
@@ -504,20 +558,24 @@ def source_gamerpower() -> list[dict]:
                 continue
             platforms = str(g.get("platforms") or "")
             is_pc = "pc" in platforms.lower()
+            is_xbox = not is_pc and "xbox" in platforms.lower()
+            console = "xbox" if is_xbox else "playstation"
             title = re.sub(r"\s*(Steam\s+)?(Key\s+)?(Giveaway|Keys)\s*$", "", raw_title, flags=re.I).strip()
             paren = re.search(r"\(([^)]+)\)\s*$", title)
             store_hint = paren.group(1) if paren else ""
             if paren:
                 title = title[: paren.start()].strip()
             title = re.sub(r"\s+Steam$", "", title).strip()
-            store = detect_store(store_hint, platforms if is_pc else "playstation", raw_title)
+            pc_hint = re.sub(r"xbox[^,]*", "", platforms, flags=re.I)  # PC hra s Xbox verzí není z obchodu Xbox
+            store = detect_store(store_hint, pc_hint if is_pc else console, raw_title)
             store_name = None
             if store == "other":
                 store_name = store_hint or ("DRM-free" if "drm-free" in platforms.lower() else None)
             items.append(make_item(
                 kind="free", title=title, store=store, store_name=store_name,
-                platform="pc" if is_pc else "ps",
-                platforms=[p.strip() for p in platforms.split(",") if p.strip().startswith(("PS", "Playstation"))] or None,
+                platform="pc" if is_pc else ("xbox" if is_xbox else "ps"),
+                platforms=[p.strip() for p in platforms.split(",")
+                           if p.strip().startswith(("PS", "Playstation", "Xbox"))] or None,
                 type=kind, regular=g.get("worth"), regular_amount=regular, currency=currency or "USD",
                 image=g.get("image") or g.get("thumbnail"),
                 url=g.get("open_giveaway_url") or g.get("gamerpower_url"), source_url=g.get("gamerpower_url"),
@@ -615,6 +673,7 @@ SOURCES = {
     "Steam": source_steam,
     "GOG": source_gog,
     "PlayStation Store": source_playstation,
+    "Xbox Store": source_xbox,
     "itch.io": source_itch,
     "GamerPower": source_gamerpower,
     "CheapShark": source_cheapshark,

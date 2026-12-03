@@ -6,3 +6,6 @@ dist/
 *.spec
 # Data generuje GitHub Actions / exe při každém spuštění
 docs/data/
+
+# Pracovní poznámky a návrhy (jen lokálně)
+navrhy-na-zlepseni/

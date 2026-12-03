@@ -8,15 +8,42 @@
   const SPRITE = 'icons/sprite.svg';
   const STORAGE_KEY = 'hry-zdarma-v4';
   const PAGE = 48;
-  const PRICE_MAX = 2550;           // pozice posuvníku = „bez limitu“
-  const STORE_ORDER = ['steam', 'epic', 'gog', 'playstation', 'itch', 'ubisoft', 'ea', 'battlenet', 'prime',
+  const STORE_ORDER = ['steam', 'epic', 'gog', 'playstation', 'xbox', 'itch', 'ubisoft', 'ea', 'battlenet', 'prime',
                        'humble', 'fanatical', 'indiegala', 'gmg', 'other'];
-  const STORE_LOGOS = new Set(['steam', 'epic', 'gog', 'itch', 'ubisoft', 'ea', 'battlenet', 'humble', 'playstation']);
+  const STORE_LOGOS = new Set(['steam', 'epic', 'gog', 'itch', 'ubisoft', 'ea', 'battlenet', 'humble', 'playstation', 'xbox']);
   const TABS = ['now', 'deals', 'soon', 'owned'];
+  const PLATFORMS = ['pc', 'ps', 'xbox'];
   const DEFAULTS = {
-    tab: 'now', stores: [], platform: 'all', type: 'game', search: '', hideClaimed: false, claimed: {},
-    minworth: '0', sort: 'worth',                               // zdarma
-    maxPrice: 0, minDiscount: '0', dealSort: 'popular',          // slevy (maxPrice 0 = bez limitu)
+    tab: 'now', stores: [], platforms: [], type: 'game', search: '', hideClaimed: false, claimed: {},
+    currency: 'CZK',
+    priceLevel: 0, minDiscount: '0',   // slevy: index z PRICE_LEVELS (0 = bez limitu)
+    worthLevel: 0,                     // zdarma: index z WORTH_LEVELS
+    sorts: {},                         // { [záložka]: { key, dir } }, výchozí v SORTS
+  };
+
+  // měny: přepočet z Kč kurzem ČNB (data.rates = Kč za 1 jednotku)
+  const CURRENCIES = ['CZK', 'EUR', 'USD', 'GBP', 'PLN'];
+  const LOCALES = { CZK: 'cs-CZ', EUR: 'cs-CZ', USD: 'en-US', GBP: 'en-GB', PLN: 'pl-PL' };
+  const FALLBACK_RATES = { CZK: 1, EUR: 24.4, USD: 22.3, GBP: 29.2, PLN: 5.5 };
+  const PRICE_LEVELS = { CZK: [100, 250, 500, 1000], EUR: [5, 10, 20, 40], USD: [5, 10, 20, 40],
+                         GBP: [5, 10, 20, 40], PLN: [20, 50, 100, 200] };
+  const WORTH_LEVELS = { CZK: [50, 125, 250, 500], EUR: [2, 5, 10, 20], USD: [2, 5, 10, 20],
+                         GBP: [2, 5, 10, 20], PLN: [10, 25, 50, 100] };
+
+  // řazení: [klíč, popisek, výchozí směr (1 = vzestupně, -1 = sestupně)]
+  const SORTS = {
+    deals: [['popular', 'Oblíbenost', -1], ['discount', 'Sleva', -1], ['price', 'Cena', 1]],
+    now:   [['worth', 'Hodnota', -1], ['end', 'Končí', 1], ['title', 'Název', 1]],
+    soon:  [['end', 'Termín', 1], ['worth', 'Hodnota', -1], ['title', 'Název', 1]],
+    owned: [['title', 'Název', 1], ['worth', 'Hodnota', -1]],
+  };
+  const SORT_HINTS = {  // [vzestupně, sestupně]
+    popular: ['nejméně oblíbené první', 'nejoblíbenější první'],
+    discount: ['nejmenší sleva první', 'největší sleva první'],
+    price: ['nejlevnější první', 'nejdražší první'],
+    worth: ['nejlevnější první', 'nejcennější první'],
+    end: ['nejbližší termín první', 'nejvzdálenější termín první'],
+    title: ['podle názvu A → Z', 'podle názvu Z → A'],
   };
 
   let data = null;
@@ -28,7 +55,15 @@
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return { ...structuredClone(DEFAULTS), ...saved, search: '' };
+      const st = { ...structuredClone(DEFAULTS), ...saved, search: '' };
+      // starší verze měly jednu platformu a jiné filtry
+      if (!Array.isArray(st.platforms)) st.platforms = [];
+      if (!saved.platforms && PLATFORMS.includes(saved.platform)) st.platforms = [saved.platform];
+      st.platforms = st.platforms.filter((p) => PLATFORMS.includes(p));
+      if (![...CURRENCIES, 'orig'].includes(st.currency)) st.currency = DEFAULTS.currency;
+      if (!st.sorts || typeof st.sorts !== 'object') st.sorts = {};
+      for (const k of ['platform', 'maxPrice', 'dealSort', 'sort', 'minworth']) delete st[k];
+      return st;
     } catch { return structuredClone(DEFAULTS); }
   }
   function saveState() {
@@ -51,7 +86,29 @@
   const setIcon = (svg, id) => svg.replaceChildren(icon(id).firstChild);
   const storeIcon = (store) => (STORE_LOGOS.has(store) ? `s-${store}` : 'i-store');
 
-  const fmtCzk = (n) => Math.round(n).toLocaleString('cs-CZ') + ' Kč';
+  const viewCur = () => (CURRENCIES.includes(state.currency) ? state.currency : 'CZK');  // „Obchod“ → součty a filtry v Kč
+  const rate = (cur) => data?.rates?.[cur] || FALLBACK_RATES[cur] || 1;
+  const fromCzk = (czk, cur = viewCur()) => (czk || 0) / rate(cur);
+  function fmtMoney(amount, cur = viewCur(), whole = cur === 'CZK') {
+    const digits = whole ? 0 : 2;
+    return new Intl.NumberFormat(LOCALES[cur] || 'cs-CZ', {
+      style: 'currency', currency: cur, minimumFractionDigits: digits, maximumFractionDigits: digits,
+    }).format(amount);
+  }
+  function origCur(it) {
+    if (it.currency) return it.currency;
+    const t = it.price || it.regular || '';
+    return /Kč/.test(t) ? 'CZK' : /€/.test(t) ? 'EUR' : /£/.test(t) ? 'GBP' : /zł/.test(t) ? 'PLN' : /\$/.test(t) ? 'USD' : '';
+  }
+  /** Cena k zobrazení ('price' nebo 'regular'): v měně obchodu, nebo přepočtená do zvolené měny. */
+  function priceText(it, which) {
+    const orig = it[which];
+    const czk = which === 'price' ? it.price_czk : it.regular_czk;
+    if (state.currency === 'orig' || !czk || (orig && origCur(it) === state.currency)) return orig || '';
+    return fmtMoney(fromCzk(czk, state.currency), state.currency);
+  }
+  const isConverted = (it) => state.currency !== 'orig' && !!it.price && origCur(it) !== state.currency;
+  const plural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 ? few : many);
   const fmtDate = (iso) => new Date(iso).toLocaleString('cs-CZ',
     { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -171,7 +228,7 @@
         if (existing.has(key)) continue;
         existing.add(key);
         added.push({
-          kind, title: d.title, store, store_name: store === 'other' ? name : (STORE_NAMES[store] || name),
+          kind, title: d.title, currency: 'USD', store, store_name: store === 'other' ? name : (STORE_NAMES[store] || name),
           platform: 'pc', type: 'game', status: 'active',
           regular: '$' + normal.toFixed(2), regular_czk: Math.round(normal * usd * 10) / 10,
           price: kind === 'free' ? '' : '$' + sale.toFixed(2), price_czk: kind === 'free' ? 0 : Math.round(sale * usd * 10) / 10,
@@ -208,27 +265,41 @@
   /** Filtry kromě obchodu a hledání (podle nich se počítají čipy obchodů). */
   function baseFilter(tab) {
     const deals = tab === 'deals';
-    const maxPrice = Number(state.maxPrice) || 0;
+    const cur = viewCur();
+    const maxPrice = deals && state.priceLevel ? PRICE_LEVELS[cur][state.priceLevel - 1] : 0;
+    const minWorth = !deals && tab !== 'owned' && state.worthLevel ? WORTH_LEVELS[cur][state.worthLevel - 1] : 0;
     return (i) =>
-      (state.platform === 'all' || i.platform === state.platform) &&
+      (!state.platforms.length || state.platforms.includes(i.platform)) &&
       (tab === 'owned' || state.type === 'all' || i.type === state.type) &&
       !(state.hideClaimed && tab !== 'owned' && state.claimed[keyOf(i)]) &&
-      (deals
-        ? (!maxPrice || i.price_czk <= maxPrice) && i.discount >= Number(state.minDiscount)
-        : tab === 'owned' || (i.regular_czk || 0) >= Number(state.minworth));
+      (!maxPrice || fromCzk(i.price_czk, cur) <= maxPrice) &&
+      (!deals || i.discount >= Number(state.minDiscount)) &&
+      (!minWorth || fromCzk(i.regular_czk, cur) >= minWorth);
   }
 
-  const SORTERS = {
-    worth: (a, b) => (b.regular_czk || 0) - (a.regular_czk || 0),
-    end: (a, b) => (a.end || a.start || '9999').localeCompare(b.end || b.start || '9999'),
+  const endOf = (i) => i.end || i.start || '';
+  const COMPARE = {  // vzestupně
+    popular: (a, b) => (b.rank ?? 9999) - (a.rank ?? 9999),
+    discount: (a, b) => a.discount - b.discount,
+    price: (a, b) => a.price_czk - b.price_czk,
+    worth: (a, b) => (a.regular_czk || 0) - (b.regular_czk || 0),
+    end: (a, b) => endOf(a).localeCompare(endOf(b)),
     title: (a, b) => a.title.localeCompare(b.title, 'cs'),
-    store: (a, b) => STORE_ORDER.indexOf(a.store) - STORE_ORDER.indexOf(b.store) || (b.regular_czk - a.regular_czk),
-    popular: (a, b) => (a.rank ?? 9999) - (b.rank ?? 9999) || b.discount - a.discount,
-    discount: (a, b) => b.discount - a.discount || a.price_czk - b.price_czk,
-    price_asc: (a, b) => a.price_czk - b.price_czk || b.discount - a.discount,
-    price_desc: (a, b) => b.price_czk - a.price_czk,
-    saving: (a, b) => (b.regular_czk - b.price_czk) - (a.regular_czk - a.price_czk),
   };
+
+  function currentSort(tab) {
+    const saved = state.sorts[tab];
+    const def = SORTS[tab].find(([k]) => k === saved?.key) || SORTS[tab][0];
+    return { key: def[0], dir: saved?.key === def[0] && (saved.dir === 1 || saved.dir === -1) ? saved.dir : def[2] };
+  }
+
+  function sortList(list, tab) {
+    const { key, dir } = currentSort(tab);
+    list.sort((a, b) => {
+      if (key === 'end' && !endOf(a) !== !endOf(b)) return endOf(a) ? -1 : 1;  // bez termínu vždy na konec
+      return dir * COMPARE[key](a, b) || -COMPARE.popular(a, b);
+    });
+  }
 
   // ------------------------------------------------------------------ render
   function render({ keepPage = false } = {}) {
@@ -240,7 +311,10 @@
     $('#updated').textContent = `Aktualizováno ${relTime(data.generated_at)}`;
     const okSources = (data.sources || []).filter((s) => s.ok).length;
     $('#updated').title = `${fmtDate(data.generated_at)} · ${okSources}/${(data.sources || []).length} zdrojů OK`;
-    if (data.rates) $('#rates').textContent = `(EUR ${data.rates.EUR?.toFixed(2)} Kč, USD ${data.rates.USD?.toFixed(2)} Kč${data.rates_date ? ', ' + data.rates_date : ''})`;
+    if (data.rates) {
+      const r = (c) => data.rates[c]?.toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      $('#rates').textContent = ` (EUR ${r('EUR')} Kč, USD ${r('USD')} Kč${data.rates_date ? ', ' + data.rates_date : ''})`;
+    }
 
     // záložky + počty
     for (const t of TABS) {
@@ -253,10 +327,12 @@
       if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page');
       else t.removeAttribute('aria-current');
     });
-    $$('.platform-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.platform === state.platform)));
-    $('#price-quick-wrap').hidden = !deals;
-    $$('#price-quick [data-max]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.max) === Number(state.maxPrice))));
-    $$('#price-quick [data-disc]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.disc === state.minDiscount)));
+    $$('.platform-switch button').forEach((b) => b.setAttribute('aria-pressed', String(state.platforms.includes(b.dataset.platform))));
+    $('#row-price').hidden = tab === 'owned';
+    $('#row-discount').hidden = !deals;
+    $$('#discount-chips [data-disc]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.disc === state.minDiscount)));
+    renderPriceChips(tab);
+    renderSortChips(tab);
 
     const base = itemsForTab(tab).filter(baseFilter(tab));
     renderChips(base);
@@ -265,22 +341,25 @@
     const list = base.filter((i) =>
       (!state.stores.length || state.stores.includes(i.store)) &&
       (!q || i.title.toLowerCase().includes(q) || i.store_name.toLowerCase().includes(q)));
-    list.sort(SORTERS[deals ? state.dealSort : state.sort] || SORTERS.worth);
+    sortList(list, tab);
     currentList = list;
 
-    // souhrn
-    $('#stat-count').textContent = list.length.toLocaleString('cs-CZ');
-    $('#stat-count-label').textContent = deals ? 'slev' : 'nabídek';
+    // souhrn v jednom řádku
+    const n = list.length;
+    const nf = n.toLocaleString('cs-CZ');
+    const worth = fmtMoney(fromCzk(list.reduce((s, i) => s + (i.regular_czk || 0), 0)), viewCur(), true);
+    let summary;
     if (deals) {
-      const avg = list.length ? list.reduce((s, i) => s + i.discount, 0) / list.length : 0;
-      $('#stat-worth').textContent = `${Math.round(avg)} %`;
-      $('#stat-worth-label').textContent = 'průměrná sleva';
+      const avg = n ? Math.round(list.reduce((s, i) => s + i.discount, 0) / n) : 0;
+      summary = `${nf} ${plural(n, 'sleva', 'slevy', 'slev')}` + (n ? ` · průměrně −${avg} %` : '');
+    } else if (tab === 'owned') {
+      summary = `${nf} ${plural(n, 'položka', 'položky', 'položek')} v Mám`;
     } else {
-      $('#stat-worth').textContent = fmtCzk(list.reduce((s, i) => s + (i.regular_czk || 0), 0));
-      $('#stat-worth-label').textContent = 'celková hodnota';
+      summary = `${nf} ${plural(n, 'hra', 'hry', 'her')} ${tab === 'soon' ? 'brzy ' : ''}zdarma` + (n ? ` · v hodnotě ${worth}` : '');
     }
-    $('#stat-stores').textContent = new Set(list.map((i) => i.store_name)).size;
+    $('#summary').textContent = summary;
 
+    renderList();
     renderList();
 
     $('#sources').replaceChildren(...(data.sources || []).map((s) => {
@@ -290,7 +369,7 @@
       if (!s.ok && s.error) el.title = s.error;
       return el;
     }));
-    updateFilterBadge();
+    updateSettingsBadge();
   }
 
   function renderList() {
@@ -333,6 +412,46 @@
       chip('Vše', items.length, null, !state.stores.length),
       ...stores.map((s) => chip(names[s], counts[s], s, state.stores.includes(s))),
     );
+  }
+
+  function simpleChip(label, attrs, on) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = label;
+    Object.assign(b.dataset, attrs);
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  }
+
+  function renderPriceChips(tab) {
+    const deals = tab === 'deals';
+    const cur = viewCur();
+    const sel = deals ? state.priceLevel : state.worthLevel;
+    $('#price-label').textContent = deals ? 'Cena' : 'Hodnota';
+    $('#price-chips').replaceChildren(
+      simpleChip('Vše', { level: 0 }, !sel),
+      ...(deals ? PRICE_LEVELS : WORTH_LEVELS)[cur].map((v, i) =>
+        simpleChip(deals ? `do ${fmtMoney(v, cur, true)}` : `${fmtMoney(v, cur, true)}+`, { level: i + 1 }, sel === i + 1)),
+    );
+  }
+
+  function renderSortChips(tab) {
+    const { key, dir } = currentSort(tab);
+    $('#sort-chips').replaceChildren(...SORTS[tab].map(([k, label, defDir]) => {
+      const on = k === key;
+      const d = on ? dir : defDir;
+      const b = simpleChip(label, { sort: k }, on);
+      b.title = SORT_HINTS[k][d < 0 ? 1 : 0] + (on ? ' – klepnutím otočíš pořadí' : '');
+      if (on) {
+        const arrow = document.createElement('span');
+        arrow.className = 'dir';
+        arrow.textContent = d < 0 ? '↓' : '↑';
+        arrow.setAttribute('aria-hidden', 'true');
+        b.append(arrow);
+      }
+      return b;
+    }));
   }
 
   function chip(label, n, store, on) {
@@ -397,11 +516,12 @@
     // meta řádek: platformy (PS4 · PS5) nebo obchod, + PS Plus
     const meta = $('.tile-meta', node);
     meta.textContent = (it.platforms && it.platforms.length) ? it.platforms.join(' · ') : it.store_name;
-    if (it.plus) {
-      const plus = document.createElement('span');
-      plus.className = 'plus';
-      plus.textContent = ' · PS Plus';
-      meta.append(plus);
+    for (const [flag, text] of [['plus', ' · PS Plus'], ['gamepass', ' · Game Pass']]) {
+      if (!it[flag]) continue;
+      const tag = document.createElement('span');
+      tag.className = flag;
+      tag.textContent = text;
+      meta.append(tag);
     }
 
     $('.tile-title', node).textContent = it.title;
@@ -410,7 +530,7 @@
     const disc = $('.disc', node);
     if (isDeal) {
       disc.textContent = `−${it.discount} %`;
-      $('.now', node).textContent = it.price;
+      $('.now', node).textContent = priceText(it, 'price');
     } else if (it.status === 'upcoming') {
       disc.textContent = 'Brzy zdarma';
       disc.classList.add('soon');
@@ -418,7 +538,7 @@
       disc.textContent = 'Zdarma';
       disc.classList.add('free');
     }
-    $('.was', node).textContent = it.regular || '';
+    $('.was', node).textContent = priceText(it, 'regular');
 
     // řádek pod cenou: odpočet / přepočet na Kč
     const sub = $('.tile-sub', node);
@@ -434,8 +554,9 @@
       if (ms < 6 * 3600000) sub.classList.add('urgent');
       else if (ms < 48 * 3600000) sub.classList.add('warn');
     }
-    if (isDeal && it.price && !/Kč/.test(it.price) && it.price_czk && !it.end) {
-      sub.textContent = `≈ ${fmtCzk(it.price_czk)}`;
+    if (isDeal && !it.end) {
+      if (isConverted(it)) sub.textContent = `v obchodě ${it.price}`;
+      else if (state.currency === 'orig' && origCur(it) !== 'CZK' && it.price_czk) sub.textContent = `≈ ${fmtMoney(it.price_czk, 'CZK')}`;
     }
 
     const own = $('.own', node);
@@ -475,86 +596,93 @@
       b.type = 'button';
       b.className = 'btn btn-outline';
       b.textContent = action === 'retry' ? 'Zkusit znovu' : 'Zrušit filtry';
-      b.addEventListener('click', () => (action === 'retry' ? load(true) : resetFilters(true)));
+      b.addEventListener('click', () => (action === 'retry' ? load(true) : resetFilters()));
       el.append(b);
     }
     $('#list').replaceChildren(el);
     $('#more-wrap').hidden = true;
   }
 
-  // ------------------------------------------------------------------ filtry
-  function priceLabel(v) { return !v || v >= PRICE_MAX ? 'bez limitu' : `do ${Number(v).toLocaleString('cs-CZ')} Kč`; }
-
-  function syncFilterForm() {
-    for (const name of ['platform', 'type', 'minworth', 'sort', 'dealSort', 'minDiscount']) {
-      const input = $(`#filters input[name="${name}"][value="${state[name]}"]`);
+  // ------------------------------------------------------------------ nastavení a filtry
+  function syncSettingsForm() {
+    for (const name of ['currency', 'type']) {
+      const input = $(`#settings input[name="${name}"][value="${state[name]}"]`);
       if (input) input.checked = true;
     }
     $('#hide-claimed').checked = state.hideClaimed;
-    $('#max-price').value = state.maxPrice || PRICE_MAX;
-    $('#max-price-out').textContent = priceLabel(state.maxPrice);
-    const kind = tabKind(state.tab);
-    $$('#filters [data-only]').forEach((el) => { el.hidden = el.dataset.only !== kind; });
   }
 
-  function activeFilterCount() {
-    const deals = state.tab === 'deals';
-    let n = (state.platform !== DEFAULTS.platform) + (state.type !== DEFAULTS.type) + (state.hideClaimed !== DEFAULTS.hideClaimed);
-    if (deals) n += (Number(state.maxPrice) > 0) + (state.minDiscount !== DEFAULTS.minDiscount) + (state.dealSort !== DEFAULTS.dealSort);
-    else n += (state.minworth !== DEFAULTS.minworth) + (state.sort !== DEFAULTS.sort);
-    return n;
-  }
-
-  function updateFilterBadge() {
-    const n = activeFilterCount();
-    const badge = $('#filter-badge');
+  function updateSettingsBadge() {
+    const n = (state.type !== DEFAULTS.type) + (state.hideClaimed !== DEFAULTS.hideClaimed);
+    const badge = $('#settings-badge');
     badge.textContent = n;
     badge.hidden = !n;
   }
 
-  function resetFilters(alsoSearchAndStores = false) {
-    for (const k of ['platform', 'type', 'minworth', 'sort', 'maxPrice', 'minDiscount', 'dealSort', 'hideClaimed']) {
-      state[k] = DEFAULTS[k];
+  /** Zruší filtry a řazení (měna a „Mám“ zůstanou). */
+  function resetFilters() {
+    for (const k of ['platforms', 'stores', 'type', 'hideClaimed', 'priceLevel', 'worthLevel', 'minDiscount', 'sorts']) {
+      state[k] = structuredClone(DEFAULTS[k]);
     }
-    if (alsoSearchAndStores) {
-      state.stores = [];
-      state.search = '';
-      $('#search').value = '';
-      $('#search-clear').hidden = true;
-    }
-    syncFilterForm();
+    state.search = '';
+    $('#search').value = '';
+    $('#search-clear').hidden = true;
+    syncSettingsForm();
     saveState();
     render();
   }
 
-  $('#filters').addEventListener('change', (e) => {
+  $('#settings').addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'hide-claimed') state.hideClaimed = t.checked;
-    else if (t.id === 'max-price') state.maxPrice = Number(t.value) >= PRICE_MAX ? 0 : Number(t.value);
-    else if (t.name in state) state[t.name] = t.value;
+    else if (t.name === 'currency' || t.name === 'type') state[t.name] = t.value;
     saveState();
     render();
   });
-  $('#max-price').addEventListener('input', (e) => {
-    $('#max-price-out').textContent = priceLabel(Number(e.target.value));
-  });
-  $('#open-filters').addEventListener('click', () => { syncFilterForm(); $('#filters').showModal(); });
-  $('#reset-filters').addEventListener('click', () => resetFilters());
+  $('#open-settings').addEventListener('click', () => { syncSettingsForm(); $('#settings').showModal(); });
+  $('#reset-filters').addEventListener('click', () => { resetFilters(); toast('Filtry zrušeny'); });
   $$('dialog.sheet').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
-  // rychlé cenové čipy (záložka Slevy)
-  $('#price-quick').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
+  // cena / hodnota
+  $('#price-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-level]');
     if (!b) return;
-    if (b.dataset.max !== undefined) state.maxPrice = Number(b.dataset.max);
-    if (b.dataset.disc !== undefined) state.minDiscount = state.minDiscount === b.dataset.disc ? '0' : b.dataset.disc;
+    const lvl = Number(b.dataset.level);
+    const k = state.tab === 'deals' ? 'priceLevel' : 'worthLevel';
+    state[k] = state[k] === lvl ? 0 : lvl;
     saveState();
     render();
   });
 
-  // platforma
+  // sleva
+  $('#discount-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-disc]');
+    if (!b) return;
+    state.minDiscount = state.minDiscount === b.dataset.disc ? '0' : b.dataset.disc;
+    saveState();
+    render();
+  });
+
+  // řazení: klepnutí na vybrané otočí směr
+  $('#sort-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sort]');
+    if (!b) return;
+    const tab = state.tab;
+    const cur = currentSort(tab);
+    const def = SORTS[tab].find(([k]) => k === b.dataset.sort);
+    const next = cur.key === def[0] ? { key: def[0], dir: -cur.dir } : { key: def[0], dir: def[2] };
+    state.sorts = { ...state.sorts, [tab]: next };
+    saveState();
+    render();
+    toast(`Řazení: ${SORT_HINTS[next.key][next.dir < 0 ? 1 : 0]}`);
+  });
+
+  // platformy: lze vybrat víc; nic vybraného = všechny
   $$('.platform-switch button').forEach((b) => b.addEventListener('click', () => {
-    state.platform = b.dataset.platform;
+    const p = b.dataset.platform;
+    state.platforms = state.platforms.includes(p) ? state.platforms.filter((x) => x !== p) : [...state.platforms, p];
+    if (state.platforms.length === PLATFORMS.length) state.platforms = [];
+    state.stores = [];
     saveState();
     render();
   }));
@@ -592,6 +720,17 @@
   }
 
   $('#refresh').addEventListener('click', () => load(true));
+
+  // mobil: při scrollu dolů se hlavička schová, při scrollu nahoru vrátí
+  const appbar = $('.appbar');
+  const narrow = matchMedia('(max-width: 760px)');
+  let lastY = window.scrollY;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY;
+    if (Math.abs(y - lastY) < 8) return;
+    appbar.classList.toggle('is-hidden', narrow.matches && y > 160 && y > lastY);
+    lastY = y;
+  }, { passive: true });
 
   // ------------------------------------------------------------------ vzhled (auto / světlý / tmavý)
   const THEMES = {
@@ -676,7 +815,7 @@
   const tabParam = new URLSearchParams(location.search).get('tab');  // zkratky z manifestu
   if (TABS.includes(tabParam)) state.tab = tabParam;
   if (!TABS.includes(state.tab)) state.tab = 'now';
-  syncFilterForm();
+  syncSettingsForm();
   load();
   setInterval(() => render({ keepPage: true }), 60000);         // odpočty
   document.addEventListener('visibilitychange', () => {

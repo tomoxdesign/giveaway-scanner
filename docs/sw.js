@@ -3,7 +3,7 @@
  * Stránka, manifest, skripty a styly: vždy nejdřív ze sítě (aby se nová verze projevila
  * hned), z cache jen offline. Ikony a písma: z cache, na pozadí aktualizovat.
  * Při změně souborů aplikace zvyš VERSION. */
-const VERSION = 'v3.5.0';
+const VERSION = 'v3.6.0';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data';
 const IMAGES = 'images';

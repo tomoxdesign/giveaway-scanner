@@ -2,9 +2,9 @@
 
 *Práská, kde dávají hry zadarmo a kde zlevnili.*
 
-Na jednom místě najdeš **placené hry, které jsou právě zdarma**, a **aktuální slevy** pro PC
-i PlayStation – ze Steamu, Epic Games, GOG, PlayStation Store, itch.io, IndieGala, Humble
-a dalších obchodů. Nabídky se samy aktualizují každé 2 hodiny.
+Na jednom místě najdeš **placené hry, které jsou právě zdarma**, a **aktuální slevy** pro PC,
+PlayStation i Xbox – ze Steamu, Epic Games, GOG, PlayStation Store, Xbox Store, itch.io, IndieGala,
+Humble a dalších obchodů. Nabídky se samy aktualizují každé 2 hodiny.
 
 **👉 [Otevřít Udavače slev](https://tomoxdesign.github.io/giveaway-scanner/)**
 
@@ -14,10 +14,11 @@ a dalších obchodů. Nabídky se samy aktualizují každé 2 hodiny.
 
 ## Co umí
 - **Zdarma** – hry a DLC, které si teď můžeš zdarma nechat napořád
-- **Slevy** – filtr podle ceny v Kč, výše slevy a obchodu, ceny přepočtené na koruny
+- **Slevy** – filtr podle ceny, výše slevy a obchodu, řazení podle oblíbenosti, slevy nebo ceny
 - **Brzy zdarma** – co bude zdarma v dalších dnech
 - **Mám** – označ si hry, které už máš, a skryj je ze seznamu
-- přepínač **PC / PlayStation** a odpočet do konce akce
+- přepínač **PC / PlayStation / Xbox** (i víc najednou) a odpočet do konce akce
+- ceny v **Kč, €, $, £, zł** nebo v měně obchodu
 - **světlý a tmavý vzhled** (nebo automaticky podle telefonu)
 
 ## Instalace do mobilu nebo počítače
